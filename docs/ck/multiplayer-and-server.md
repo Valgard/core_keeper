@@ -532,7 +532,7 @@ the connection has none. Adding or removing an admin rewrites it, together with
 that every connection keeps its old value until the next add or remove.
 
 Vanilla reads the component two ways. The map RPCs index it directly
-(`DedicatedServer/Pug.Other:ShareMapServerSystem_12B634E6_LambdaJob_0_Job:OriginalLambdaBody:5`),
+(`DedicatedServer/Pug.Other:ShareMapServerSystem:OnUpdate:25`),
 which assumes it is there; `ServerSystem`'s command gates and the scanner,
 variation and outro handlers call the public extension
 `PugEcsExtensions.GetAdminLevelOnServer`, which returns 0 when it is missing
@@ -1016,17 +1016,21 @@ them the line proves the class was processed, not that the patch fired. Then
 connect a player so the systems actually run.
 
 The two mod log formats come from different loader *stages*, not from different
-builds — both processes write both. `loaded mod <Name> …` is written once per
-mod by whichever loader found it: `… at <path>` for the `StreamingAssets/Mods`
-directory scan (what a dedicated server uses,
-`PugMod.Loader:SideLoader:Update:52`), `… from mod.io (<Profile>)` for a mod.io
-subscription (`PugMod.Platform:ModIOLoader:Init:64`, what the client usually
-uses), `… from steam workshop (<Title>)` for the third. Afterwards both
-processes log `Loading mod with ID <modId>` once per loaded mod, from
-`ModManager.Init()`, regardless of source. So `grep "loaded mod "` is the one
-pattern that works on both sides — it is not the only one that names a mod,
-though: `not loading incompatible mod <name>` (`PugMod.Loader:Loader:AddMod:5`),
-`skipping mod <name> because of missing dependency`
+builds — both processes write both. The first is written once per mod by
+whichever loader found it: `loaded mod <Name> at <path>` for the
+`StreamingAssets/Mods` directory scan (what a dedicated server uses,
+`PugMod.Loader:SideLoader:Update:52`), `registered mod <Name> from mod.io
+(<Profile>), enabled: <bool>` for a mod.io subscription
+(`PugMod.Platform:ModIOLoader:Init:59`, what the client usually uses), `loaded
+mod <Name> from steam workshop (<Title>)` for the third. The mod.io line read
+`loaded mod <Name> from mod.io (<Profile>)` before 1.3.1; the new one is written
+for a switched-off mod too, so only `enabled: True` says that the loader will
+try it. Afterwards both processes log `Loading mod with ID <modId>` once per
+loaded mod, from `ModManager.Init()`, regardless of source. So `grep -E
+"(loaded|registered) mod "` is the one pattern that works on both sides — it is
+not the only one that names a mod, though: `not loading incompatible mod <name>`
+(`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):7`), `skipping
+mod <name> because of missing dependency`
 (`PugMod.Loader:DependencySorter:SortMods:23`) and `failed to load mod <name> …`
 (`PugMod.Loader:SideLoader:Update:49`) each name one too, for their own failure
 case.

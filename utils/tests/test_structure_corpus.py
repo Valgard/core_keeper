@@ -52,13 +52,16 @@ from decompile_structure import structure_of
 # type `MaterialInfoData`, which is what a regex prototype reported: it read
 # the nearest preceding declaration, and `public struct MaterialInfoData(
 # ObjectID, ...)` is a primary-constructor struct that looks like a method
-# head. The enclosing type is `PugDatabase`, the method head sits at 326,272,
-# and 326,339 is its relative line 68.
+# head. The enclosing type is `PugDatabase`, the method head sits at 287,040,
+# and 287,107 is its relative line 68.
+#
+# Absolute lines of one build (1.3.1.3-35bc), and the only ones in this suite: a
+# game update moves them, and they are looked up again by the text they sit on.
 CALIBRATION = [
-    (380762, "SaveManager", "SetCharacterId"),
-    (338981, "SimpleCraftingUIContainer", "MAX_RECIPES_PER_UI"),
-    (370859, "SmallTitleUIBackground", "UpdateTextAndBackground"),
-    (326339, "PugDatabase", "GetRandomLoot"),
+    (341925, "SaveManager", "SetCharacterId"),
+    (299819, "SimpleCraftingUIContainer", "MAX_RECIPES_PER_UI"),
+    (331928, "SmallTitleUIBackground", "UpdateTextAndBackground"),
+    (287107, "PugDatabase", "GetRandomLoot"),
 ]
 
 # Bounds on the anchor-tier distribution, not the counts themselves. The counts
@@ -103,8 +106,12 @@ def test_calibration_against_known_citations(structures, line, type_name, member
 
 
 def test_the_documented_relative_line_is_reproduced(structures):
-    """`Pug.Other:370859` is line 29 of its member, as the design spec states."""
-    assert describe(structures["Pug.Other"], 370859, "Pug.Other").first == 29
+    """`Pug.Other:331928` is line 30 of its member, counted by hand.
+
+    The design spec's example is the same statement in 1.3.0.6, where it was
+    `Pug.Other:370859` and line 29.
+    """
+    assert describe(structures["Pug.Other"], 331928, "Pug.Other").first == 30
 
 
 def test_every_citation_round_trips(corpus, structures):

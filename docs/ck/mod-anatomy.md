@@ -411,8 +411,8 @@ so a mod may have more than one handler. Conventionally the bootstrap `IMod` cla
 | `CanBeUnloaded()` | Polled before a reload, for every handler of every mod | Returning `false` (the default) blocks the reload — for all mods, since a reload resets them all — logging `Mod reload blocked by <type>`. |
 
 **In 1.3.0.6 nothing triggers a reload after startup.** The reload flag is set only when
-a mod is added or removed (`PugMod.Loader:Loader:Add:15`,
-`PugMod.Loader:Loader:Remove:27`); mods are added only by the platform loaders' one-time
+a mod is added or removed (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):18`,
+`PugMod.Loader:Loader:Remove:32`); mods are added only by the platform loaders' one-time
 `Init`, and removed only by the side-loader's update, which runs once at startup
 ([above](#the-side-loader-accepts-a-hand-written-manifest)). The game's mod-facing API (`API.ModLoader`) offers no reload either. So the
 reload rows describe a code path that exists, and `Shutdown` in practice runs only for a

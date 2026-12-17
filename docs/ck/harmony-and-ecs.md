@@ -799,7 +799,7 @@ the prefix binds and never fires: you need
 without firing is the failure this chapter opens with.
 
 **Trap when picking the overload:** `PlaceObjectSlot`
-(`Pug.Other:PlaceObjectSlot:1-351`) declares exactly *one* `PlaceItem`, the
+(`Pug.Other:PlaceObjectSlot:1-349`) declares exactly *one* `PlaceItem`, the
 three-argument `(in EquipmentUpdateAspect, EquipmentUpdateSharedData,
 LookupEquipmentUpdateData)` at `Pug.Other:PlaceObjectSlot:PlaceItem:1`. Five
 other slot classes declare a `PlaceItem` of their own. `BucketSlot`'s
