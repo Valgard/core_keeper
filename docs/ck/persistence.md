@@ -6,8 +6,8 @@ That does not leave a mod without storage. The verification inspects references
 in *your* code, so what a call into an already-trusted assembly does internally
 costs nothing — only what the call itself names counts: the type the member is
 declared on, and the types in its signature. A call to `System.IO.Path.Combine`
-is refused despite taking and returning nothing but strings. The loader ships a
-file API of its own for exactly this purpose.
+is refused despite taking and returning nothing but strings. The mod API has
+file access of its own for exactly this purpose.
 
 What follows covers the three routes this leaves for state a mod writes at
 runtime, a fourth for reading back a file a mod ships, what the rest of the mod
@@ -20,7 +20,7 @@ In order of preference.
 
 ### 1. `API.ConfigFilesystem` — the default answer
 
-`PugMod.API.ConfigFilesystem` is the loader's own file API. `PugMod.SDK.Runtime.dll`
+`PugMod.API.ConfigFilesystem` is the mod API's own file access. `PugMod.SDK.Runtime.dll`
 holds only its interface, `IConfigFilesystem`; the real I/O lives in
 `StandaloneFilesystem`, in the equally trusted `Pug.Other`. Either way, a call
 to it is sandbox-free. It is the right answer for anything a `config.json`
