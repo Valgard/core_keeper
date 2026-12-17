@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Pin the Core Keeper SDK's game-DLL .meta GUIDs to a committed snapshot.
 
-Why: `CoreKeeperModSDK/Assets/Plugins/CoreKeeper/*.dll.meta` GUIDs are generated
-locally by Unity during "Update Game Files" -> different on every machine / every
-re-setup (the .meta files are untracked). Mod prefabs that reference game scripts
-(PugText, UIScrollWindow, RadicalMenuOption, ...) bind to these GUIDs, so a fresh
-SDK makes already-committed prefabs show "Missing Script".
+Why: `CoreKeeperModSDK/Assets/Plugins/CoreKeeper/*.dll.meta` is untracked, and its
+GUIDs depend on what was run in that clone. "Update Game Files" writes a `.meta` only
+where none exists; "Update Game Assets" then overwrites it with the one from the
+AssetRipper export. Mod prefabs that reference game scripts (PugText, UIScrollWindow,
+RadicalMenuOption, ...) bind to these GUIDs, so a clone with other ones makes
+already-committed prefabs show "Missing Script".
+
+The mods here are on the export's GUIDs (since 2026-09-22), and the
+snapshot holds the same ones. Two exports, of 1.3.0.6 and 1.3.1.3, gave the same GUID
+for each of the 239 DLLs they share. So after "Update Game Assets" there should be
+nothing to apply. Take a new `snapshot` after an update that brought new DLLs.
 
 Rather than remapping the *committed, stable* mod prefabs on every new machine,
 this pins the *volatile* SDK GUIDs back to the canonical values the mod code
