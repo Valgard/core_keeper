@@ -194,8 +194,9 @@ The hazard is therefore the opposite of doubling: you fix something, relaunch,
 and are still testing the other copy.
 
 **The log names the winner, in a different line than you would look in.** Two
-lines are written per mod and they count differently: `loaded mod <name> from
-mod.io (<displayName>)` lists **both** copies, while `Loading mod with ID
+lines are written per mod and they count differently: `registered mod <name> from
+mod.io (<displayName>), enabled: <bool>` (before 1.3.1 `loaded mod <name> from
+mod.io (<displayName>)`) lists **both** copies, while `Loading mod with ID
 <modId>` lists only the one that survived `SortMods`. So the id is the tell, and
 a fake id (`9999xxx`) stands out against a real one at a glance. ("Nothing in
 the log distinguishes the two" stood here until 2026-09-02, which is why the

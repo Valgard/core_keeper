@@ -322,9 +322,16 @@ get rid of a stuck incompatible mod cleanly, remove its GUID from
 `PugMod.Loader`'s config list (`PugMod.Loader:Config:unsupportedModsToLoad:1`);
 `disabledMods` is a `HashSet<ModId>` on the **mod.io plugin's** `Registry`
 (`modio.UnityPlugin:UserModCollectionData:disabledMods:1`), which the loader
-never reads — mods switched off there simply do not reach it. The heading calls
-them the loader's two lists because that is where both land in practice, not
-because the loader owns both.
+never reads itself. Since 1.3.1 the mod.io platform hands it every mod with that
+state attached (`PugMod.Platform:ModIOLoader:Init:53`) and the loader leaves the
+switched-off ones out before it compiles anything; before, they did not reach it.
+The heading calls them the loader's two lists because that is where both land in
+practice, not because the loader owns both.
+
+**1.3.1 added a third list, and this one is the loader's own:** `disabledMods` in
+the same `config.json` as `unsupportedModsToLoad`, also keyed by mod GUID. It
+covers the mods mod.io does not manage, from `StreamingAssets/Mods` and the Steam
+Workshop.
 
 Neither file is host-specific — only the root of the path above changes with the
 platform. `unsupportedModsToLoad` is not save-game state and uses no

@@ -1025,8 +1025,9 @@ whichever loader found it: `loaded mod <Name> at <path>` for the
 mod <Name> from steam workshop (<Title>)` for the third. The mod.io line read
 `loaded mod <Name> from mod.io (<Profile>)` before 1.3.1; the new one is written
 for a switched-off mod too, so only `enabled: True` says that the loader will
-try it. Afterwards both processes log `Loading mod with ID <modId>` once per
-loaded mod, from `ModManager.Init()`, regardless of source. So `grep -E
+try it. The other two lines appear for a switched-off mod as well and do not say
+so. Afterwards both processes log `Loading mod with ID <modId>` once per loaded
+mod, from `ModManager.Init()`, regardless of source. So `grep -E
 "(loaded|registered) mod "` is the one pattern that works on both sides — it is
 not the only one that names a mod, though: `not loading incompatible mod <name>`
 (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):7`), `skipping

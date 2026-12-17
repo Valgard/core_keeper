@@ -410,7 +410,7 @@ so a mod may have more than one handler. Conventionally the bootstrap `IMod` cla
 | `Shutdown()` | From the loader's reset, **before** the asset bundles are unloaded and before the Harmony patches are undone — on a reload, on a mod's removal, and on a mod whose load failed after its handlers were created (so possibly without any `EarlyInit`). **Not at game quit** | Drop references to bundle-owned objects. Do not rely on it to persist state: write as you go. |
 | `CanBeUnloaded()` | Polled before a reload, for every handler of every mod | Returning `false` (the default) blocks the reload — for all mods, since a reload resets them all — logging `Mod reload blocked by <type>`. |
 
-**In 1.3.0.6 nothing triggers a reload after startup.** The reload flag is set only when
+**In 1.3.1.3 nothing triggers a reload after startup.** The reload flag is set only when
 a mod is added or removed (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):18`,
 `PugMod.Loader:Loader:Remove:32`); mods are added only by the platform loaders' one-time
 `Init`, and removed only by the side-loader's update, which runs once at startup
