@@ -66,13 +66,14 @@ finished export. The import behind the button still takes such a folder, so
     uv run utils/patch_sdk.py apply
     uv run utils/export_game_assets.py <target-dir>
 
-Then press *Update Game Assets* and choose `<target-dir>`. The import replaces the
-asset package in the project, and the assets get new GUIDs with it. An SDK update
+Then press *Update Game Assets* and choose `<target-dir>`. The import removes the
+asset package in the project first and then builds a new one, so do not interrupt
+it. Assets the game's catalog names get their original GUIDs; sprites, textures and
+fonts keep AssetRipper's, which differ from export to export. An SDK update
 overwrites the patch, so apply it again afterwards.
 
-The export needs `StreamingAssets/aa/catalog.bin` from the game, which AssetRipper
-leaves out and the script adds. The import reads the assets' original GUIDs from
-it, and the SDK's own check refuses a folder without it.
+The catalog is `StreamingAssets/aa/catalog.bin` from the game, which AssetRipper
+leaves out and the script adds. The SDK's own check refuses a folder without it.
 
 **`DllNotFoundException: shlwapi.dll` in a build log is harmless since the same
 update.** The SDK sorts data blocks through a Windows system DLL, and through

@@ -68,28 +68,29 @@ SCOPE = [
     "StreamingAssets/aa",
 ]
 
-# What the SDK importer reads, relative to <export>/ExportedProject/Assets.
-# Sources it cannot find are skipped without a word, so the export is checked
-# against this list rather than trusted.
-SDK_EXPECTS = [
-    "Data",
-    "Art",
-    "Sprite",
-    "Texture2D",
-    "GameObject",
-    "Shader",
-    "Material",
-    "AnimationClip",
-    "AnimatorController",
-    "MonoBehaviour",
-    "Plugins",
-]
-SDK_REQUIRES_FILE = "Resources/I2Languages.asset"  # missing -> importer throws
+# Folders the SDK importer copies and skips without a word when they are absent,
+# relative to <export>/ExportedProject/Assets. Worth a warning, nothing more.
+SDK_EXPECTS = ["Art", "Sprite", "Shader", "Material", "AnimationClip", "AnimatorController"]
 
 # The Addressables catalog, which AssetRipper leaves out of its export. The
 # importer reads the assets' original GUIDs from it; without the file it logs one
 # error per folder and imports everything under AssetRipper's own GUIDs.
 ADDRESSABLES_CATALOG = "StreamingAssets/aa/catalog.bin"
+
+# What the SDK refuses an export without: the nine paths of
+# AssetRipperRunner.ValidateExport, which the dialog checks before it touches
+# anything (since the SDK's 1.3.1.0 update). Keep the two lists the same.
+SDK_REQUIRES = [
+    "Data",
+    "GameObject",
+    "MonoBehaviour",
+    "Texture2D",
+    ADDRESSABLES_CATALOG,
+    "Resources/I2Languages.asset",
+    "Resources/I2Languages.asset.meta",
+    "Plugins/PugSprite.dll.meta",
+    "Plugins/ScriptableData.dll.meta",
+]
 
 
 def game_dir() -> Path:
@@ -185,17 +186,11 @@ def verify_export(export_dir: Path) -> tuple[list[str], list[str]]:
     if not assets.is_dir():
         blocking.append(f"{assets} fehlt — der SDK-Dialog lehnt den Ordner ab")
         return blocking, warnings
-    if (
-        not (assets / SDK_REQUIRES_FILE).exists()
-        or not (assets / (SDK_REQUIRES_FILE + ".meta")).exists()
-    ):
-        blocking.append(
-            f"{SDK_REQUIRES_FILE} (+ .meta) fehlt — der Import bricht mit FileNotFoundException ab"
-        )
-    if not (assets / ADDRESSABLES_CATALOG).is_file():
-        blocking.append(
-            f"{ADDRESSABLES_CATALOG} fehlt — der SDK-Dialog lehnt den Ordner seit 1.3.1.0 ab"
-        )
+    blocking += [
+        f"{path} fehlt — der SDK-Dialog lehnt den Ordner ab"
+        for path in SDK_REQUIRES
+        if not (assets / path).exists()
+    ]
     for folder in SDK_EXPECTS:
         if not (assets / folder).is_dir():
             warnings.append(f"{folder}/ fehlt — der Importer überspringt es KOMMENTARLOS")

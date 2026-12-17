@@ -20,7 +20,7 @@ known, and the update path reverts it every time.
 Until 1.3.0.5 the SDK window asked for a folder holding a finished AssetRipper
 export. Since "Update SDK for 1.3.1.0" it runs a bundled AssetRipper itself, ships
 that tool for Windows and Linux only, and throws on a macOS Editor before doing
-anything. The import behind it is unchanged and still takes a folder, so the patch
+anything. The import behind it still takes a folder, so the patch
 brings the folder panel back for macOS and leaves the other two hosts alone. The
 export comes from `utils/export_game_assets.py`.
 
@@ -29,7 +29,17 @@ path calls on its own output: the import skips a missing folder with a log line 
 then replaces the working asset package with the incomplete one. That method is
 private to `AssetRipperRunner`, hence the second, one-word patch.
 
-A third patch lived here until 1.3.1.0: a catch around the custom-scene step, whose
+The third is about what comes after. The import removes the installed package and
+then waits for `ScriptableDataEditorLoader.onDataBlocksLoaded`, which is never
+raised on macOS: that loader sorts the data blocks through Windows' `shlwapi.dll`
+and throws before it raises the event, or even subscribes to the request for a
+reload. The package would be gone and the import would never start, without an
+error. There is no loaded registry to wait for on macOS, so it does not wait.
+
+The three belong together, which is why `apply` writes nothing at all while any
+target has changed upstream: the first without the second does not compile.
+
+Another patch lived here until 1.3.1.0: a catch around the custom-scene step, whose
 `shlwapi.dll` P/Invoke aborted every macOS and Linux build. Upstream rewrote that
 step in the same update and no longer makes the call.
 
@@ -93,6 +103,18 @@ UPDATE_ASSETS_AFTER = """\
                         exportPath = await AssetRipperRunner.ExportAssetsAsync(
                             EditorPrefs.GetString(GAME_INSTALL_PATH_KEY, ""), ImporterSettings.Instance);
                     }
+"""
+
+IMPORT_START_BEFORE = """\
+                    // A first import has no old registry to wait for.
+                    if (!removedPackage)
+"""
+
+IMPORT_START_AFTER = """\
+                    // A first import has no old registry to wait for.
+                    // LOCAL PATCH, not upstream: neither has macOS. Loading the data blocks throws there
+                    // (shlwapi.dll) before the event awaited below, so the import would never start.
+                    if (!removedPackage || Application.platform == RuntimePlatform.OSXEditor)
 """
 
 VALIDATE_EXPORT_BEFORE = """\
@@ -215,6 +237,13 @@ PATCHES = (
         why="the folder panel needs the SDK's own check of an export",
     ),
     Patch(
+        name="import-without-reload-event",
+        relative_path=UPDATE_ASSETS,
+        before=IMPORT_START_BEFORE,
+        after=IMPORT_START_AFTER,
+        why="the import waits for an event that never comes on macOS",
+    ),
+    Patch(
         name="steamworks-posix-platforms",
         relative_path=STEAMWORKS_POSIX,
         before=STEAMWORKS_POSIX_BEFORE,
@@ -285,13 +314,18 @@ def main(argv: list[str]) -> int:
 
     print(f"SDK: {sdk}")
     exit_code = 0
+    states = [patch.state(sdk) for patch in PATCHES]
+    # All or nothing: patches depend on each other, and half a set can leave an
+    # SDK that does not compile, which fails every mod's build.
+    blocked = action == "apply" and any(s in {"missing-file", "target-changed"} for s in states)
 
-    for patch in PATCHES:
-        state = patch.state(sdk)
+    for patch, state in zip(PATCHES, states, strict=True):
         if state == "applied":
             print(f"  [ok]      {patch.name}: already applied")
         elif state == "applicable":
-            if action == "apply":
+            if blocked:
+                print(f"  [held]    {patch.name}: not written, see the target that changed")
+            elif action == "apply":
                 path = sdk / patch.relative_path
                 text = path.read_text(encoding="utf-8")
                 path.write_text(text.replace(patch.before, patch.after, 1), encoding="utf-8")

@@ -26,6 +26,7 @@ ORIGINAL_FILE = f"""\
                 try
                 {{
 {patch_sdk.UPDATE_ASSETS_BEFORE}
+{patch_sdk.IMPORT_START_BEFORE}
                     if (exportPath != null)
                     {{
                         UpdateAssetsFromAssetRipper(exportPath);
@@ -48,7 +49,9 @@ def stock_sdk(tmp_path: Path) -> Path:
     for entry in patch_sdk.PATCHES:
         target = sdk / entry.relative_path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(f"head\n{entry.before}tail\n", encoding="utf-8")
+        # Appended, because two patches may share a file.
+        with target.open("a", encoding="utf-8") as out:
+            out.write(f"head\n{entry.before}tail\n")
     return sdk
 
 
@@ -103,7 +106,7 @@ def test_apply_is_idempotent(tmp_path, patch, monkeypatch):
     twice = (sdk / patch.relative_path).read_text(encoding="utf-8")
 
     assert once == twice
-    assert once.count("LOCAL PATCH") == 1
+    assert once.count("LOCAL PATCH") == 2  # two patches share this file
     assert once.count("OpenFolderPanel") == 1
 
 
@@ -269,6 +272,32 @@ def test_steamworks_patches_hand_macos_to_the_posix_build():
     # ... and Win64 gives up the Editor.
     assert "Exclude Editor: 0" in win64.before
     assert "Exclude Editor: 1" in win64.after
+
+
+def test_nothing_is_written_while_one_target_has_changed(tmp_path, patch, monkeypatch):
+    """One changed target holds back the others, because they depend on it.
+
+    The folder panel calls a method that only the second patch makes reachable.
+    Written alone it leaves an SDK that does not compile.
+    """
+    sdk = stock_sdk(tmp_path)
+    monkeypatch.setenv("SDK_PATH", str(sdk))
+    runner = sdk / patch_sdk.ASSET_RIPPER_RUNNER
+    runner.write_text("internal static void SomethingElse()\n", encoding="utf-8")
+    before = {e.relative_path: (sdk / e.relative_path).read_text() for e in patch_sdk.PATCHES}
+
+    assert patch_sdk.main(["patch_sdk.py", "apply"]) == 2
+    assert patch.state(sdk) == "applicable"
+    assert {e: (sdk / e).read_text() for e in before} == before
+
+
+def test_macos_does_not_wait_for_the_reload_event():
+    """The import starts at once on macOS, and waits as before elsewhere."""
+    start = next(p for p in patch_sdk.PATCHES if p.name == "import-without-reload-event")
+
+    assert (
+        "if (!removedPackage || Application.platform == RuntimePlatform.OSXEditor)" in start.after
+    )
 
 
 def test_the_folder_panel_leaves_the_other_hosts_alone(patch):
