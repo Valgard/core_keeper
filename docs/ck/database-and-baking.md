@@ -350,8 +350,8 @@ server alike:
    blockless rod above, which resolved to an ID all the same; which reference
    pulled it in is not traced.
 5. `API.DataBlocks.CreateRuntimeInstance<T>(modId)` — the call this chapter's
-   example uses, and CoreLib uses for its generated workbenches — gives the
-   block a fresh `Guid.NewGuid()`
+   example uses, and CoreLib 5.0.0 used for its generated workbenches — gives
+   the block a fresh `Guid.NewGuid()`
    (`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long):3`,
    `ScriptableData:DataBlockAddress:NewAddress:3`), on every launch, the same
    machine included.
@@ -382,9 +382,12 @@ rolled back, because to the server 32870 named another object. The workbench
 CoreLib itself creates showed it too — placed on the dedicated server, it became
 a different object, and the copy in the player's inventory showed as a different
 item after every server restart. The CoreLib side is reported upstream as [CoreLib issue #53](https://github.com/CoreKeeperMods/CoreLib/issues/53);
-CoreLib's generated workbenches use the no-address overload (`EntityModule.cs`,
-line 280 in mod.io modfile 8237090). Caveling Divining Rod has since moved to a
-fixed address and a pre-seeded ID (60001).
+CoreLib's generated workbenches used the no-address overload then
+(`EntityModule.cs`, line 280 in mod.io modfile 8237090). CoreLib 5.0.1 gives
+them a fixed address through the two-argument form, and 1.3.1 drops a block made
+that way when nothing sits at the address: its generated workbenches are missing
+there (reported for the root workbench in [CoreLib issue #57](https://github.com/CoreKeeperMods/CoreLib/issues/57)). Caveling Divining
+Rod has since moved to a fixed address and a pre-seeded ID (60001).
 
 **Saves are the exception, and the strongest sign that the game treats these IDs
 as unstable.** Both save paths translate modded IDs back by name on load. A
@@ -400,26 +403,34 @@ up by its name against the *server's* lookup
 (`Pug.Other:StartGameRPCSystem:OnUpdate:46`,
 `Pug.Other:StartGameRPCSystem:OnUpdate:48`) — the only place modded IDs are
 reconciled between two processes. It is skipped for a player last connected to
-this same server (`Pug.Other:StartGameRPCSystem:OnUpdate:36`,
+this same world (`Pug.Other:StartGameRPCSystem:OnUpdate:36`,
 `DedicatedServer/Pug.Other:StartGameRPCSystem:OnUpdate:41`), whose inventory
-then keeps its raw IDs. That skip is the likeliest reading of the inventory item
-above that changed after every server restart; it is not traced further. Nothing
-else reconciles: crafting requests, ghosts and the UI all carry the raw ID.
+comes from the world save instead, renumbered by name like the rest of it. The
+character file's inventory is then dropped as a whole, so an item edited into it
+does not arrive; visit another world first, or use another character (observed
+in singleplayer on 1.3.1.3, log line `Skipping load inventory by
+PlayerWasLastConnectedToThisServer`). What is compared is the character's last
+session ID, so a restored older copy of the world does not match and loads the
+file after all. Nothing else reconciles: crafting requests, ghosts and the UI
+all carry the raw ID. That is the likeliest reading of the inventory item above
+that changed after every server restart: the server's number moved and the
+client looked it up in its own table.
 
 **A stable address is not a stable `ObjectID` — measured, not only argued.** Two
 ways to the first: ship the block as an asset, whose address is serialised with
-it, or call the overload that takes an address, `CreateRuntimeInstance<T>(modId,
-address)` — the loader then derives the block's address from a SHA-256 of the
-mod's manifest GUID and the given address
-(`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, …):15`,
-`PugMod.Loader:RuntimeDataBlocks:GetInstanceAddress:4`), the same on every
-machine for one build of the mod. What the overload's `m_overload` side effect
-does is [below](#scriptabledata-blocks-addresses-and-order). The measurement above used that overload. The IDs are only as
-stable as everything else that consumes the counter: another mod's
-random-address block still sorts among yours, and a mod installed on only one
-side shifts every value after its own. Choosing an address that sorts first only
-narrows the same dependency — the number is still a function of every other
-installed mod, and a second mod doing the same thing breaks it.
+it, or call an overload of `CreateRuntimeInstance` that takes one. **Since 1.3.1
+that has to be the three-argument form, `CreateRuntimeInstance<T>(modId,
+address, overloadExisting: false)`**, which gives the block exactly that address
+(`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, …):24`).
+The two-argument form used for the measurement above still compiles, but on
+1.3.1 the game drops a new block created with it ([why](#scriptabledata-blocks-addresses-and-order)). **Derive the address
+from the mod's and the item's name; never copy one.** It is no longer hashed
+with the mod's GUID, so two blocks with the same address silently cost one of
+them. The IDs are only as stable as everything else that consumes the counter:
+another mod's random-address block still sorts among yours, and a mod installed
+on only one side shifts every value after its own. Choosing an address that
+sorts first only narrows the same dependency — the number is still a function of
+every other installed mod, and a second mod doing the same thing breaks it.
 
 ### Pinning a modded item's `ObjectID`: seed the lookup first
 
@@ -826,22 +837,41 @@ without a recorded test. That concerns references by address only. An item built
 on a runtime block survives a restart in a save because the save does not trust
 its `ObjectID`: world and character saves carry each modded item's name and are
 renumbered by name on load ([how a modded item gets its ID](#where-a-modded-items-objectid-comes-from)), which is how
-CoreLib's and caveling-divining-rod's runtime blocks persist. The overload
-taking an address is stable — the block's address is a SHA-256 over the mod's
-GUID and the given address
-(`PugMod.Loader:RuntimeDataBlocks:GetInstanceAddress:4`) — but it also records
-the given address as the block's `m_overload`
-(`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, …):16`),
+caveling-divining-rod's runtime block persists.
+
+**The two-argument form is there to replace a block, not to create one.**
+`CreateRuntimeInstance<T>(modId, address)` passes `overloadExisting: true`
+(`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress):3`).
+The new block's own address is then a SHA-256 over the mod's GUID and the given
+address (`PugMod.Loader:RuntimeDataBlocks:GetInstanceAddress:4`), and the given
+address is recorded as its `m_overload`
+(`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, …):20`),
 declaring it an overload of the block at that address. What that does depends on
-whether such a block exists. If one does, `ScriptableData.Initialize` resolves
-the given address to the runtime block
-(`ScriptableData:ScriptableData:Initialize:65-69`) and leaves the original out
-of every runtime list
-(`ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:12-14`): the call
-replaces it. If none does, the runtime block registers under its own hashed
-address only (`ScriptableData:ScriptableData:Initialize:51-54`). Both cases are
-read from the code and untried in game. A shipped asset avoids the question: it
-registers under the `m_address` it carries.
+whether such a block exists:
+
+- **One does.** `ScriptableData.Initialize` resolves the given address to the
+  runtime block (`ScriptableData:ScriptableData:Initialize:67-79`) and leaves the
+  original out of every runtime list
+  (`ScriptableData:ScriptableData:Initialize:23-29`): the call replaces it. Seen on
+  1.3.1.3 with a shipped asset (the mod Beating Dummy, log line `data block
+  TrainingDummy resolved to Dummy`); with a runtime block it is untried.
+- **None does.** Up to 1.3.0 the block registered under its hashed address and
+  worked like any other. **Since 1.3.1 it is dropped without a warning.** Only
+  what a block without an overload resolves to goes into the runtime lists
+  (`ScriptableData:ScriptableData:Initialize:24-29`), so nothing that walks a
+  list finds it, the item conversion included. The only trace is the gap between
+  the two numbers in `Initialized <n> (active: <m>) data blocks`, and each
+  replaced block adds one to it. Observed on 1.3.1.3: caveling-divining-rod
+  loaded without an error and its rod was not in the game.
+
+**The three-argument form creates a new block at a fixed address.** With
+`overloadExisting: false` it stores the given address unhashed and declares no
+overload
+(`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, …):24`).
+It is public only since 1.3.1, so a build that calls it does not compile on
+1.3.0. Verified on 1.3.1.3 with two mods and thirteen items. A shipped asset
+avoids the question and works on both: it registers under the `m_address` it
+carries.
 
 **Within one loader, blocks are sorted by address.** Every loader's set is
 sorted as it loads (`ScriptableData:ScriptableData:LoadAsync:21` async,
@@ -852,12 +882,12 @@ loaders in registration order (`ScriptableData:ScriptableData:Initialize:8`) and
 appends each set to the typed lists (`AddDataBlocksToRuntimeLists`,
 `ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:1`). So a mod that
 wants the blocks it ships as assets in a particular order gives them ascending
-addresses. That does not carry over to runtime blocks: they sit in a runtime
-loader of their own (`PugMod.Loader:RuntimeDataBlocks:AddMod:5`), and one
-created with an address is stored under the hash above, so its position does not
-follow the address it was given. Keeping the first hex digit of each at `0`–`7`
-sidesteps a question not checked here: whether the GUID's first 32-bit field
-compares signed or unsigned on the game's runtime.
+addresses. Runtime blocks sit in a loader of their own
+(`PugMod.Loader:RuntimeDataBlocks:AddMod:5`) and are sorted there in the same
+way: one created with the three-argument form follows the address it was given,
+one created with the two-argument form follows the hash above. Keeping the first
+hex digit of each at `0`–`7` sidesteps a question not checked here: whether the
+GUID's first 32-bit field compares signed or unsigned on the game's runtime.
 
 **Across loaders, the order observed is not the one the code suggests.** The
 addressables loader, which holds the game's own blocks, registers at

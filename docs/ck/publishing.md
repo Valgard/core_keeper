@@ -194,13 +194,17 @@ The hazard is therefore the opposite of doubling: you fix something, relaunch,
 and are still testing the other copy.
 
 **The log names the winner, in a different line than you would look in.** Two
-lines are written per mod and they count differently: `registered mod <name> from
-mod.io (<displayName>), enabled: <bool>` (before 1.3.1 `loaded mod <name> from
-mod.io (<displayName>)`) lists **both** copies, while `Loading mod with ID
+lines are written per mod and they count differently: `registered mod <name>
+from mod.io (<displayName>), enabled: <bool>` (before 1.3.1 `loaded mod <name>
+from mod.io (<displayName>)`) lists **both** copies, while `Loading mod with ID
 <modId>` lists only the one that survived `SortMods`. So the id is the tell, and
 a fake id (`9999xxx`) stands out against a real one at a glance. ("Nothing in
 the log distinguishes the two" stood here until 2026-09-02, which is why the
 line that hides the answer is named above alongside the one that gives it.)
+Since 1.3.1 the main menu says so too: its dialog for mods that did not load
+also lists the copy that was left out, with the platform the running one came
+from (`Pug.Other:TitleMenuIncompatibleModWarning:Start:122`). That does not help
+with a fake-ID dev build beside a subscription, because both came from mod.io.
 
 Measured 2026-09-02 on a client carrying two such pairs: 32 `loaded mod` lines
 against 30 `Loading mod with ID`, the two subscription ids appearing **nowhere**

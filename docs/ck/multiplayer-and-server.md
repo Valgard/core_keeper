@@ -936,7 +936,7 @@ the server's loader is a different build. `PugMod.Loader` is all but identical
 on both sides. The version check belongs to the *subscription* loaders, which
 pass `ModVersion.IsCompatible(Application.version, tags)` into
 `Integration.AddMod(…, supportsCurrentVersion)`: `ModIOLoader`
-(`PugMod.Platform:ModIOLoader:Init:37`) and `SteamWorkshopLoader`
+(`PugMod.Platform:ModIOLoader:Init:32`) and `SteamWorkshopLoader`
 (`PugMod.Loader:SteamWorkshopLoader:InitAsync:37`). The directory scan does not
 — `SideLoader` passes `supportsCurrentVersion: true` **hardcoded**
 (`PugMod.Loader:SideLoader:Update:47`), so the gate the list feeds —
@@ -1024,14 +1024,15 @@ whichever loader found it: `loaded mod <Name> at <path>` for the
 (`PugMod.Platform:ModIOLoader:Init:59`, what the client usually uses), `loaded
 mod <Name> from steam workshop (<Title>)` for the third. The mod.io line read
 `loaded mod <Name> from mod.io (<Profile>)` before 1.3.1; the new one is written
-for a switched-off mod too, so only `enabled: True` says that the loader will
-try it. The other two lines appear for a switched-off mod as well and do not say
-so. Afterwards both processes log `Loading mod with ID <modId>` once per loaded
-mod, from `ModManager.Init()`, regardless of source. So `grep -E
-"(loaded|registered) mod "` is the one pattern that works on both sides — it is
-not the only one that names a mod, though: `not loading incompatible mod <name>`
-(`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):7`), `skipping
-mod <name> because of missing dependency`
+for a switched-off mod too, as `enabled: False`. `enabled: True` does not yet
+mean that the mod loads: of two copies with the same name, one is dropped
+afterwards ([publishing](publishing.md#never-run-a-dev-build-and-a-subscription-of-the-same-mod)). The other two lines appear for a switched-off mod as
+well and do not say so. Afterwards both processes log `Loading mod with ID
+<modId>` once per loaded mod, from `ModManager.Init()`, regardless of source. So
+`grep -E "(loaded|registered) mod "` is the one pattern that works on both sides
+— it is not the only one that names a mod, though: `not loading incompatible mod
+<name>` (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):7`),
+`skipping mod <name> because of missing dependency`
 (`PugMod.Loader:DependencySorter:SortMods:23`) and `failed to load mod <name> …`
 (`PugMod.Loader:SideLoader:Update:49`) each name one too, for their own failure
 case.

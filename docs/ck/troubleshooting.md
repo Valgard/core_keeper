@@ -328,10 +328,12 @@ switched-off ones out before it compiles anything; before, they did not reach it
 The heading calls them the loader's two lists because that is where both land in
 practice, not because the loader owns both.
 
-**1.3.1 added a third list, and this one is the loader's own:** `disabledMods` in
-the same `config.json` as `unsupportedModsToLoad`, also keyed by mod GUID. It
-covers the mods mod.io does not manage, from `StreamingAssets/Mods` and the Steam
-Workshop.
+**1.3.1 added a third list, and this one is the loader's own:** `disabledMods`
+in the same `config.json` as `unsupportedModsToLoad`, keyed by mod GUID, or by
+mod name where a manifest has none (`PugMod.Loader:Loader:GetModKey:4-14`). It
+covers the mods mod.io does not manage, from `StreamingAssets/Mods` and the
+Steam Workshop, and the in-game Mods screen writes it. The version check
+described below does not clear it.
 
 Neither file is host-specific — only the root of the path above changes with the
 platform. `unsupportedModsToLoad` is not save-game state and uses no

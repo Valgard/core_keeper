@@ -67,6 +67,25 @@ it, while the one in the zip of "Update SDK for 1.3.0.3" carries a preview
 method of its own. Pulling the SDK and running Update Game Files once more fixed
 it.
 
+**Update Game Files adds and replaces, it does not remove.** An assembly the
+game no longer ships stays in `Assets/Plugins/CoreKeeper`. That does harm when
+it uses a type that has moved since: after 1.3.1, seven leftover
+`RandomWalkState*.dll` and `RayAttackState*.dll` sat beside the new
+`Pug.ECS.States.*.dll`. The old `RandomWalkState.dll` looks for `StateInfoCD` in
+`Pug.ECS.Components`, which no longer holds it, and Editor sessions logged a
+`TypeLoadException` for `RandomWalkStateSystem` out of `TypeManager.Initialize`.
+Mods still built. With the seven files moved out, the exception was gone
+(2026-12-17). So compare the folder with the game's `Managed` folder after an
+update, leaving out everything that comes from the SDK's `EditorAssemblies.zip`.
+
+**A mod's assembly definition may keep naming a DLL that is gone.** Unity
+skipped such an entry in `precompiledReferences` without an error or a warning:
+17 assemblies that all list those seven compiled without them. The other
+direction is the one that fails, and it fails loudly: a type the mod uses that
+moved into an assembly the list does not name is a compile error until the new
+DLL is added. The dead entries can wait for the mod's next release; the file is
+not part of a built mod.
+
 ## Two copies of one package break its GUIDs
 
 Unity requires every asset GUID to be unique in a project. **Adding a source

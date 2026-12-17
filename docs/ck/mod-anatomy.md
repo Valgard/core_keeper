@@ -292,15 +292,18 @@ its own hierarchy survives, and the components are simply absent. Nothing is
 logged. Measured 2026-09-23 on Mod Settings Menu 1.x, whose menu prefab carried 23
 such references.
 
-Where that GUID comes from is less settled than the symptom. Unlike
-`ScriptableData.dll`'s, the SDK does not track `Pug.Other.dll.meta`: Update Game Files
-copies the DLL out of the installed game and writes a `.meta` only when none exists,
-taken from `Assets/ModSDK/Data/MetaFiles.zip` — and that archive, unchanged since the
-SDK's 1.0.0.0 update, still prescribes the *old* GUID. The clone's current `.meta` was
-created from it and rewritten in place later. Whether the new GUID is the 1.3 update's
-doing or something local to this clone — Unity regenerating it, as it does for [a duplicated GUID](toolchain.md#two-copies-of-one-package-break-its-guids)
-— remains **unverified**, and with it whether a prefab authored in one SDK clone
-resolves in another.
+**The GUID comes from the asset import.** Unlike `ScriptableData.dll`'s, the SDK does
+not track `Pug.Other.dll.meta`: Update Game Files copies the DLL out of the installed
+game and writes a `.meta` only when none exists, taken from
+`Assets/ModSDK/Data/MetaFiles.zip` — and that archive, unchanged since the SDK's 1.0.0.0
+update, still prescribes the *old* GUID. Update Game Assets then copies the `.dll.meta`
+files out of the AssetRipper export over them and replaces each changed GUID in every
+file under `Assets/` (`CopyAssemblyMetaFiles` and `RemapGUIDs` in the SDK's
+`UpdateAssets.cs`, read on 1.3.1.0). Measured on 2026-12-17 after an import: the 168
+DLLs it covers carry exactly the export's GUIDs, `Pug.Other.dll` among them, and the
+exports of 1.3.0.6 and 1.3.1.3 agree on all 239 DLLs they share. So a prefab resolves in
+another clone once both have run the import; a clone with only Update Game Files behind
+it carries the old ones.
 
 This is the row above one level out. Those entries are `m_Script` on the *SDK's*
 assets; a prefab's `m_Script` binds a *game* assembly, whose `.meta` the SDK
@@ -445,7 +448,7 @@ alike.
 ships with its `.manifest` beside it, as the SDK's build output does, the loader reads
 the asset names from it and calls `LoadAsset(name)` once per entry
 (`PugMod.Loader:Loader:LoadBundle:50-61`), and that list is what `Assets` exposes
-(`PugMod.Loader:Loader:Reload:96`). `LoadAsset` returns the named asset's main object
+(`PugMod.Loader:Loader:Reload:97`). `LoadAsset` returns the named asset's main object
 only, so a sliced sprite sheet contributes its `Texture2D` and none of its sprites —
 measured with a probe mod on 1.3.0.2: one asset, no sprite. A bundle without a manifest
 goes through `LoadAllAssets()` instead (`PugMod.Loader:Loader:LoadBundle:67`), which
@@ -462,13 +465,16 @@ to your own entry. What one mod can reach of another without declaring it:
 
 - **Whether it is there.** The load pass adds a mod to `LoadedMods` only after its
   `Load` succeeded, and records a failure in a separate not-loaded list instead
-  (`PugMod.Loader:Loader:Reload:62-91`); a mod the sorter dropped before that — a
+  (`PugMod.Loader:Loader:Reload:63-99`); a mod the sorter dropped before that — a
   missing required dependency, or the earlier of two mods with the same name, which the
   sorter's name index silently replaces with the later one
-  (`PugMod.Loader:DependencySorter:SortMods:3-10`) — is in neither. The pass runs over
-  every mod before the first `EarlyInit` (`PugMod.Loader:Loader:Reload:109`), so
-  matching another mod's `metadata.name` is reliable from `EarlyInit` on, and that name
-  becomes an interface the moment a second mod matches on it. Being listed means
+  (`PugMod.Loader:DependencySorter:SortMods:3-10`) — is in neither. Nor is a
+  switched-off mod, unless its version tags do not fit either: registration puts it into
+  the not-loaded list first
+  (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):5-16`). The pass
+  runs over every mod before the first `EarlyInit` (`PugMod.Loader:Loader:Reload:110`),
+  so matching another mod's `metadata.name` is reliable from `EarlyInit` on, and that
+  name becomes an interface the moment a second mod matches on it. Being listed means
   compiled and loaded, not working: an exception in its `EarlyInit` is logged and the
   mod stays.
 - **Its content.** `Assets` and `AssetBundles` on its `LoadedMod` are its loaded
@@ -847,7 +853,7 @@ another mod's types without declaring it compiles exactly when the other one is
 loaded first, and with no dependency between them that order is not the mod's
 to choose: the sorter ranks unrelated mods by the loader's `preferredLoadOrder`
 list and otherwise keeps the order it found them in
-(`PugMod.Loader:Loader:Reload:56`). A dependency with `required: 0` is the
+(`PugMod.Loader:Loader:Reload:57`). A dependency with `required: 0` is the
 controlled form — the sorter orders by every declared dependency that is
 present, required or not (`PugMod.Loader:DependencySorter:SortMods:38-43`) — but
 it orders only; the types still have to exist, so the mod fails to compile
@@ -962,7 +968,7 @@ that is the list screen itself:
 
 | Caller | When |
 |---|---|
-| `ModListMenu.Activate()` (`Pug.Other:ModListMenu:Activate:14`) | **Every time the Mods screen opens**, before any button is pressed — and only when the session is already authenticated |
+| `ModListMenu.Activate()` (`Pug.Other:ModListMenu:Activate:16`) | **Every time the Mods screen opens**, before any button is pressed — and only when the session is already authenticated |
 | `Browser.IsInitialized()` | Pressing **Mod.io** (`Browser.Open()` runs into it) — and only when the session is already authenticated |
 | `Authentication.CodeSubmitted(Result)` | After an email-code login succeeds |
 | `Authentication.ThirdPartyAuthenticationSubmitted(…)` | After a Steam/portal login succeeds |

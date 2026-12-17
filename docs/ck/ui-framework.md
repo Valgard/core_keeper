@@ -142,7 +142,7 @@ in the decompile. The fallback, `touchpadInUse`, is reached by whatever is
 equally any other controller type Rewired reports. `UpdateMouseUIInput` writes
 that field itself (`Pug.Other:UIMouse:UpdateMouseUIInput:21`,
 `Pug.Other:UIMouse:UpdateMouseUIInput:130`), as does one site outside it
-(`Pug.Other:SendClientInputSystem:OnUpdate:68`). The gate is shut when `flag2`
+(`Pug.Other:SendClientInputSystem:OnUpdate:87`). The gate is shut when `flag2`
 is set, and otherwise only when **all six** fail at once: mouse input, no press
 this frame, a pointer that has not moved since the last re-derivation, something
 selected, that something still visible, and a visible `UIelement` under the ray.
@@ -1947,7 +1947,7 @@ applies that patch when a mod loads the module
 (`CommandModule.cs:CommandModule:SetHooks:3`). Two mods installed in the measured
 setup load it, Drill Faster and Refill Ore Boulders, both in `EarlyInit`, and the
 loader calls the first `EarlyInit` only after it has compiled and patched every
-mod (`PugMod.Loader:Loader:LoadScripts:84`, `PugMod.Loader:Loader:Reload:109`).
+mod (`PugMod.Loader:Loader:LoadScripts:84`, `PugMod.Loader:Loader:Reload:110`).
 Harmony runs postfixes of equal priority in the order they were applied
 (`0Harmony:PatchInfoSerialization:PriorityComparer:10`), so CoreLib's ran after
 the probe's, and its white is the colour that stayed. That the run loaded the

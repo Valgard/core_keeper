@@ -158,10 +158,10 @@ nested job. `EquipmentUpdateSystem` (`Pug.Other:EquipmentUpdateSystem:5`) does
 everything in `UpdateJob`, which carries its own `[BurstCompile]`
 (`Pug.Other:EquipmentUpdateSystem.UpdateJob:1`) and calls
 `PlaceObjectSlot.UpdateEquipment`
-(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):26`).
+(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):33`).
 Note the blast radius before reaching for it: that call sits in a `switch` on
 `slotType`
-(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):20`)
+(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):27`)
 covering `ShovelSlot`, `EatableSlot`, `WaterCanSlot` and the rest, so
 un-Bursting this one system takes the equipment path off Burst for **every**
 slot type, not only the one you meant to patch. With the plain variant, **no**
@@ -312,7 +312,7 @@ to is the *ordering*, not the binary: a mod that registers after its own
 `StartEcs` has run the conversion callback — calling `DisableBurstForSystem*`
 from `Update` instead of `Init` (not from `ModObjectLoaded`, which the loader
 calls right after `EarlyInit` and before `Init`,
-`PugMod.Loader:Loader:Reload:124`) — reaches the identical dead patch on a
+`PugMod.Loader:Loader:Reload:125`) — reaches the identical dead patch on a
 hosting client. The distinction matters when reading a bug report: "works for me
 in multiplayer" from a host neither reproduces nor refutes it.
 
@@ -825,9 +825,9 @@ static`, as the base's own is (`Pug.Other:BucketSlot:PlaceItem:1`,
 `Pug.Other:PaintToolSlot:PlaceItem:1`, `Pug.Other:WaterCanSlot:PlaceItem:1`).
 Because these are statics there is no virtual dispatch to carry a patch across —
 the caller names the class outright, one branch per slot type
-(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):32`,
-`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):44`,
-`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):53`)
+(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):39`,
+`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):51`,
+`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):60`)
 — so the "sole caller" relation above holds for each class separately. A patch
 on `PlaceObjectSlot.PlaceItem` therefore covers neither bucket, paint-tool nor
 watering-can placement. Patch each class you actually mean to cover.
@@ -923,7 +923,8 @@ than reasoning about it: with PlacementPlus active, a prefix on
 suspected conflict, toggle the foreign mod through the `disabledMods` set in
 `state.json` — which belongs to the mod.io plugin's `Registry`
 (`modio.UnityPlugin:UserModCollectionData:disabledMods:1`), not to
-`PugMod.Loader`, whose own list is `unsupportedModsToLoad` and does the opposite
+`PugMod.Loader`, whose own `disabledMods` (since 1.3.1) covers only mods from
+other sources and whose `unsupportedModsToLoad` does the opposite
 ([the two disable lists](troubleshooting.md#the-loaders-two-disable-lists-are-opposites)) — and count your own patch's invocations in both states.
 
 **A log line's count is not an event count.** A client connected to a dedicated
@@ -1151,7 +1152,7 @@ after each character decode
 now sees the deserialize callbacks and nothing else. It also sees them
 **before** the upgrade: the record is as stored, and state the upgrade derives —
 `nonSerialized.discoveredObjects` is rebuilt at its end
-(`Pug.Other:CharacterData:UpgradeIfOutdated:99-103`) — is not there yet. The
+(`Pug.Other:CharacterData:UpgradeIfOutdated:111-115`) — is not there yet. The
 example reads only `characterGuid`, a serialized field, so it is unaffected.
 
 Which decode follows the producer matters more. Of the three, the one at
@@ -1176,8 +1177,9 @@ When it joins someone else's server or a dedicated one, the decode happens in
 the other process, nothing in this one clears the flag, and the example leaks it
 — the third precondition failing exactly as described above.
 `GoToCharacterTypeSelection`
-(`Pug.Other:SaveSlotPlayOption:GoToCharacterTypeSelection:1-5`) is the plain
-contrast: it sets the id and pushes a menu, with no load and so no deserialize.
+(`Pug.Other:SaveSlotPlayOption:GoToCharacterTypeSelection:1-13`) is the plain
+contrast: it sets the id and pushes one of two menus, with no load and so no
+deserialize.
 
 So the two methods are coupled by nothing except the order the caller puts
 them in, and the deserialize that pairs with `StartGame` is a server-world

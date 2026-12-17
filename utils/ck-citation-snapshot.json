@@ -199,8 +199,8 @@
     "DedicatedServer/Pug.Other:SceneHandler:Awake:45": [
       "Manager.ecs.StartEcs(startClient: false, 0, frameWorkloadTimer, null);"
     ],
-    "DedicatedServer/Pug.Other:ShareMapServerSystem_12B634E6_LambdaJob_0_Job:OriginalLambdaBody:5": [
-      "if (worldIsReadOnly && __ConnectionAdminLevelCD_ComponentLookup[sourceConnection].adminPrivileges <= 0)"
+    "DedicatedServer/Pug.Other:ShareMapServerSystem:OnUpdate:25": [
+      "if ((!guestMode || GetComponent<ConnectionAdminLevelCD>(sourceConnection).adminPrivileges > 0) && (!_mapFile.mapParts.TryGetValue(uncheckedRefRO.ValueRO.MapPosition.ToVec2Int(), out var value) || !(uncheckedRefRO.ValueRO.TimestampHash == value.TimestampHash)))"
     ],
     "DedicatedServer/Pug.Other:StandaloneFilesystem:StandaloneFilesystem(string, PlatformInterface):1-17": [
       "public StandaloneFilesystem(string partition, PlatformInterface platformInterface)",
@@ -424,6 +424,9 @@
     "Pug.ECS.Authoring:ObjectAuthoring:TryGetPreferredObjectIndex:9": [
       "objectIndex = (int)objectInfo.objectID;"
     ],
+    "Pug.ECS.Authoring:PetSkinIndexToDataBlockMapping:pets:1": [
+      "[InfoBox(\"This asset contains a mapping used to convert old save files. DO NOT CHANGE IT! If you are looking for the actual pet skins, they are in that pet's PetDataBlock asset.\", EInfoBoxType.Normal)]"
+    ],
     "Pug.ECS.Authoring:PlaceableObjectAuthoring:canBePlacedOnObjects:1": [
       "public List<ObjectID> canBePlacedOnObjects;"
     ],
@@ -456,6 +459,12 @@
     ],
     "Pug.ECS.Components:NameSerializedCD:Value:1": [
       "public FixedString64Bytes Value;"
+    ],
+    "Pug.ECS.Components:PetSkinCD:currentSkin:2": [
+      "public DataBlockAddress currentSkin;"
+    ],
+    "Pug.ECS.Components:PetSkinSerializedCD:DeserializeFromJson:7": [
+      "currentSkin = DataBlockAddress.Empty"
     ],
     "Pug.ECS.Components:PlacementCD:51-69": [
       "public bool canPlaceOnWalkableTiles;",
@@ -549,8 +558,20 @@
     "Pug.ECS.Conversion:ObjectConverter:Convert:9": [
       "base.PropertiesBuilder.SetPropertyString(base.ObjectIndex, \"name\", authoring.objectName);"
     ],
-    "Pug.ECS.Conversion:PetConverter:Convert:3": [
-      "int maxSkins = PetInfosTable.GetTable().GetPetSkinInfo((ObjectID)base.ObjectIndex)?.skins.Count ?? 0;"
+    "Pug.ECS.Conversion:PetConverter:Convert:28-40": [
+      "EnsureHasBuffer<PetSkinPoolBuffer>();",
+      "foreach (PetDataBlock.PetSkin skin in dataBlock.skins)",
+      "{",
+      "if (!skin.gradientMapRef.TryGet(out var _))",
+      "{",
+      "UnityEngine.Debug.LogError(\"PetDataBlock '\" + dataBlock.name + \"' has a skins entry with no valid GradientMapDataBlock reference.\", authoring);",
+      "continue;",
+      "}",
+      "AddToBuffer(new PetSkinPoolBuffer",
+      "{",
+      "skinID = skin.skinID",
+      "});",
+      "}"
     ],
     "Pug.ECS.Conversion:PlaceableObjectConverter:1": [
       "public class PlaceableObjectConverter : SingleAuthoringComponentConverter<PlaceableObjectAuthoring>"
@@ -641,7 +662,7 @@
     "Pug.Other:CharacterData:UpgradeIfOutdated:1": [
       "public void UpgradeIfOutdated()"
     ],
-    "Pug.Other:CharacterData:UpgradeIfOutdated:99-103": [
+    "Pug.Other:CharacterData:UpgradeIfOutdated:111-115": [
       "nonSerialized.discoveredObjects.Clear();",
       "foreach (DiscoveredObjectData item in discoveredObjects2)",
       "{",
@@ -728,6 +749,9 @@
     ],
     "Pug.Other:ConvertOldMapMarkersSystem:OnUpdate:4": [
       "if (__query_927245375_1.TryGetSingleton<WorldVersionSerializedCD>(out var value) && value.Version >= 13)"
+    ],
+    "Pug.Other:ConvertPetSkinIndexesToAddressesSystem:OnUpdate:9": [
+      "PetSkinIndexToDataBlockMapping petSkinIndexToDataBlockMapping = Resources.Load<PetSkinIndexToDataBlockMapping>(\"PetSkinIndexToDataBlockMapping\");"
     ],
     "Pug.Other:CoordinatesUI:LateUpdate:1-9": [
       "private void LateUpdate()",
@@ -984,27 +1008,27 @@
       "public class EquipmentSystemGroup : ComponentSystemGroup"
     ],
     "Pug.Other:EquipmentUpdateAspect:1": [
-      "public readonly struct EquipmentUpdateAspect(DynamicBuffer<AnimationBuffer> equipmentupdateaspect_animationbufferDb, RefRW<AnimationBufferPointer> equipmentupdateaspect_animationbufferpointerRef, RefRO<AnimationOrientationCD> equipmentupdateaspect_animationorientationcdRef, RefRO<CharacterTypeCD> equipmentupdateaspect_charactertypeRef, RefRO<ClientInput> equipmentupdateaspect_clientinputRef, DynamicBuffer<DealDamageToEntityBuffer> equipmentupdateaspect_dealdamagetoentitybufferDb, RefRO<EquipmentCD> equipmentupdateaspect_equipmentcdRef, RefRO<EquippedObjectCD> equipmentupdateaspect_equippedobjectcdRef, DynamicBuffer<GhostEffectEventBuffer> equipmentupdateaspect_ghosteffecteventbufferDb, RefRW<GhostEffectEventBufferPointerCD> equipmentupdateaspect_ghosteffecteventbufferpointercdRef, RefRW<HungerCD> equipmentupdateaspect_hungercdRef, RefRO<ManaCD> equipmentupdateaspect_manacdRef, RefRO<PetOwnerCD> equipmentupdateaspect_petownercdRef, RefRW<PlacementCD> equipmentupdateaspect_placementcdRef, DynamicBuffer<PlacementSizeByEquipmentTypeBuffer> equipmentupdateaspect_placementsizebyequipmenttypebufferDb, RefRW<PlayerAimPositionCD> equipmentupdateaspect_playeraimpositioncdRef, RefRW<PlayerAttackCooldownCD> equipmentupdateaspect_playerattackcooldowncdRef, RefRW<EquipmentSlotCD> equipmentupdateaspect_equipmentslotcdRef, RefRO<EquipmentSlotConstantCD> equipmentupdateaspect_equipmentslotconstantcdRef, RefRO<PlayerGhost> equipmentupdateaspect_playerghostRef, RefRW<DigStateCD> equipmentupdateaspect_digstatecdRef, RefRW<FishingMiniGameStateCD> equipmentupdateaspect_fishingminigamestatecdRef, RefRW<FishingStateCD> equipmentupdateaspect_fishingstatecdRef, RefRW<FlattenStateCD> equipmentupdateaspect_flattenstatecdRef, RefRW<PlaceObjectPlayerStateCD> equipmentupdateaspect_placeobjectstatecdRef, RefRW<PlaceWaterStateCD> equipmentupdateaspect_placewaterstatecdRef, RefRO<PlayerSleepStateCD> equipmentupdateaspect_playersleepstatecdRef, RefRW<PlayerStateCD> equipmentupdateaspect_playerstatecdRef, RefRW<RefillWaterStateCD> equipmentupdateaspect_refillwaterstatecdRef, RefRW<RandomCD> equipmentupdateaspect_randomcdRef, DynamicBuffer<SyncedPlayerSharedCooldownTimersCD> equipmentupdateaspect_syncedsharedcooldowntimersDb, Entity equipmentupdateaspect_entityE) : IAspect, IQueryTypeParameter, IAspectCreate<EquipmentUpdateAspect>"
+      "public readonly struct EquipmentUpdateAspect(DynamicBuffer<AnimationBuffer> equipmentupdateaspect_animationbufferDb, RefRW<AnimationBufferPointer> equipmentupdateaspect_animationbufferpointerRef, RefRO<AnimationOrientationCD> equipmentupdateaspect_animationorientationcdRef, RefRO<CharacterTypeCD> equipmentupdateaspect_charactertypeRef, RefRO<ClientInput> equipmentupdateaspect_clientinputRef, DynamicBuffer<DealDamageToEntityBuffer> equipmentupdateaspect_dealdamagetoentitybufferDb, RefRO<EquipmentCD> equipmentupdateaspect_equipmentcdRef, RefRO<EquippedObjectCD> equipmentupdateaspect_equippedobjectcdRef, DynamicBuffer<GhostEffectEventBuffer> equipmentupdateaspect_ghosteffecteventbufferDb, RefRW<GhostEffectEventBufferPointerCD> equipmentupdateaspect_ghosteffecteventbufferpointercdRef, RefRW<HungerCD> equipmentupdateaspect_hungercdRef, RefRO<ManaCD> equipmentupdateaspect_manacdRef, RefRO<PetOwnerCD> equipmentupdateaspect_petownercdRef, RefRW<PlacementCD> equipmentupdateaspect_placementcdRef, DynamicBuffer<PlacementSizeByEquipmentTypeBuffer> equipmentupdateaspect_placementsizebyequipmenttypebufferDb, RefRW<PlayerAimPositionCD> equipmentupdateaspect_playeraimpositioncdRef, RefRW<PlayerAttackCooldownCD> equipmentupdateaspect_playerattackcooldowncdRef, RefRW<AreaSnapshotToolStateCD> equipmentupdateaspect_areasnapshottoolstatecdRef, RefRW<EquipmentSlotCD> equipmentupdateaspect_equipmentslotcdRef, RefRO<EquipmentSlotConstantCD> equipmentupdateaspect_equipmentslotconstantcdRef, RefRO<PlayerGhost> equipmentupdateaspect_playerghostRef, RefRW<DigStateCD> equipmentupdateaspect_digstatecdRef, RefRW<FishingMiniGameStateCD> equipmentupdateaspect_fishingminigamestatecdRef, RefRW<FishingStateCD> equipmentupdateaspect_fishingstatecdRef, RefRW<FlattenStateCD> equipmentupdateaspect_flattenstatecdRef, RefRW<PlaceObjectPlayerStateCD> equipmentupdateaspect_placeobjectstatecdRef, RefRW<PlaceWaterStateCD> equipmentupdateaspect_placewaterstatecdRef, RefRO<PlayerSleepStateCD> equipmentupdateaspect_playersleepstatecdRef, RefRW<PlayerStateCD> equipmentupdateaspect_playerstatecdRef, RefRW<RefillWaterStateCD> equipmentupdateaspect_refillwaterstatecdRef, RefRW<RandomCD> equipmentupdateaspect_randomcdRef, DynamicBuffer<SyncedPlayerSharedCooldownTimersCD> equipmentupdateaspect_syncedsharedcooldowntimersDb, Entity equipmentupdateaspect_entityE) : IAspect, IQueryTypeParameter, IAspectCreate<EquipmentUpdateAspect>"
     ],
     "Pug.Other:EquipmentUpdateSystem.UpdateJob:1": [
       "[BurstCompile]"
     ],
-    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):13": [
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):20": [
       "bool flag3 = lookupEquipmentUpdateData.containedObjectsBufferLookup.TryGetBuffer(equipmentUpdateAspect.entity, out bufferData) && lookupEquipmentUpdateData.craftingLookup.TryGetComponent(equipmentUpdateAspect.entity, out componentData) && bufferData.Length > componentData.outputSlotIndex && bufferData[componentData.outputSlotIndex].objectID != ObjectID.None;"
     ],
-    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):20": [
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):27": [
       "switch (equipmentUpdateAspect.equipmentSlotCD.ValueRO.slotType)"
     ],
-    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):26": [
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):33": [
       "flag6 = PlaceObjectSlot.UpdateEquipment(flag4, flag5, in clientInput, in equipmentUpdateAspect, in equipmentUpdateSharedData, in lookupEquipmentUpdateData, flag3);"
     ],
-    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):32": [
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):39": [
       "flag6 = WaterCanSlot.UpdateEquipment(flag4, flag5, in clientInput, in equipmentUpdateAspect, in equipmentUpdateSharedData, in lookupEquipmentUpdateData, flag3);"
     ],
-    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):44": [
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):51": [
       "flag6 = PaintToolSlot.UpdateEquipment(flag4, flag5, in clientInput, in equipmentUpdateAspect, in equipmentUpdateSharedData, in lookupEquipmentUpdateData, flag3);"
     ],
-    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):53": [
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):60": [
       "flag6 = BucketSlot.UpdateEquipment(flag4, flag5, in clientInput, in equipmentUpdateAspect, in equipmentUpdateSharedData, in lookupEquipmentUpdateData, flag3);"
     ],
     "Pug.Other:EquipmentUpdateSystem:5": [
@@ -1066,6 +1090,9 @@
     ],
     "Pug.Other:HandleConnectRequestJob:Execute(Entity, \u2026):32": [
       "if (req.ghostCollectionHash != ghostCollectionHash)"
+    ],
+    "Pug.Other:HandlePetSpawnAndDespawnJob:Execute(Entity, \u2026):36": [
+      "if ((inventoryAuxDataIndex != 0 && inventoryAuxDataIndex != containedObjectsBuffer.auxDataIndex) || objectDataCD.objectID != containedObjectsBuffer.objectData.objectID)"
     ],
     "Pug.Other:HelpButton:4-8": [
       "public GameObject root;",
@@ -1170,6 +1197,9 @@
       "ignorePlayerDirection = interactableObject.ignorePlayerDirection,",
       "ignorePlayerDirectionRadiusPercentage = interactableObject.ignorePlayerDirectionRadiusPercentage,",
       "requireLineOfSight = interactableObject.requireLineOfSight"
+    ],
+    "Pug.Other:InventoryAuxDataSystemExtensions:MigrateLegacyPetSkinToAddress:7": [
+      "PetSkinIndexToDataBlockMapping petSkinIndexToDataBlockMapping = Resources.Load<PetSkinIndexToDataBlockMapping>(\"PetSkinIndexToDataBlockMapping\");"
     ],
     "Pug.Other:InventoryHandler:CraftItem:12": [
       "craftActionData = Create.Craft(objectID, amount, additionalFreeAmount, playerController.entity, craftingEntity)"
@@ -1736,7 +1766,7 @@
     "Pug.Other:ModListMenu:1": [
       "public class ModListMenu : RadicalMenu, IScrollable"
     ],
-    "Pug.Other:ModListMenu:Activate:14": [
+    "Pug.Other:ModListMenu:Activate:16": [
       "FetchModIoUpdates();"
     ],
     "Pug.Other:ModListMenu:SetupSlots:28": [
@@ -2004,7 +2034,10 @@
     "Pug.Other:PaintToolSlot:UpdateEquipment:1": [
       "public new static bool UpdateEquipment(bool interactHeld, bool secondInteractHeld, in ClientInput clientInput, in EquipmentUpdateAspect equipmentUpdateAspect, in EquipmentUpdateSharedData equipmentUpdateSharedData, in LookupEquipmentUpdateData equipmentUpdateLookupData, bool hasItemInMouse)"
     ],
-    "Pug.Other:PlaceObjectSlot:1-351": [
+    "Pug.Other:PetInitSystem:OnUpdate:54": [
+      "currentSkin = buffer2[rng.NextInt(buffer2.Length)].skinID;"
+    ],
+    "Pug.Other:PlaceObjectSlot:1-349": [
       "public class PlaceObjectSlot : EquipmentSlot",
       "{",
       "public const float SLOT_COOLDOWN = 0.25f;",
@@ -2172,10 +2205,8 @@
       "{",
       "valueRW.currentPrefabVariation = valueRW.nonRotationVariationToPlace;",
       "}",
-      "int amount = 1;",
       "if (entityObjectInfo2.objectType == ObjectType.Creature)",
       "{",
-      "amount = objectDataCD2.amount;",
       "valueRW.currentPrefabVariation = objectDataCD2.variation;",
       "}",
       "bool flag2 = equipmentUpdateLookupData.godModeLookup.IsComponentEnabled(equipmentUpdateAspect.entity);",
@@ -2187,7 +2218,7 @@
       "}",
       "equipmentUpdateLookupData.inventoryUpdateBuffer[equipmentUpdateSharedData.inventoryUpdateBufferEntity].Add(new InventoryChangeBuffer",
       "{",
-      "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, amount, destroy: false, flag2, float9, valueRW.currentPrefabVariation, float5),",
+      "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, 1, destroy: false, flag2, float9, valueRW.currentPrefabVariation, float5),",
       "playerEntity = equipmentUpdateAspect.entity",
       "});",
       "}",
@@ -2412,17 +2443,17 @@
     "Pug.Other:PlaceObjectSlot:PlaceItem:101": [
       "float9 += valueRW.wallSideToPlaceObject.ToFloat3();"
     ],
-    "Pug.Other:PlaceObjectSlot:PlaceItem:133-136": [
+    "Pug.Other:PlaceObjectSlot:PlaceItem:132-135": [
       "if (entityObjectInfo2.objectType == ObjectType.Creature)",
       "{",
-      "amount = objectDataCD2.amount;",
-      "valueRW.currentPrefabVariation = objectDataCD2.variation;"
+      "valueRW.currentPrefabVariation = objectDataCD2.variation;",
+      "}"
     ],
     "Pug.Other:PlaceObjectSlot:PlaceItem:14": [
       "if (!CanPlaceItem(equipmentPrefab, ref entityObjectInfo, int5, in equipmentUpdateAspect, in equipmentUpdateSharedData, in equipmentUpdateLookupData))"
     ],
-    "Pug.Other:PlaceObjectSlot:PlaceItem:147": [
-      "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, amount, destroy: false, flag2, float9, valueRW.currentPrefabVariation, float5),"
+    "Pug.Other:PlaceObjectSlot:PlaceItem:145": [
+      "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, 1, destroy: false, flag2, float9, valueRW.currentPrefabVariation, float5),"
     ],
     "Pug.Other:PlaceObjectSlot:PlaceItem:19": [
       "if (valueRW.timeSincePlaced.isRunning && valueRW.timeSincePlaced.GetElapsedSeconds(equipmentUpdateSharedData.currentTick, equipmentUpdateSharedData.tickRate) < 1f && math.all(int6 == valueRW.positionLastPlacedAt) && !IsPlacingWallAfterPreviouslyPlacedGround(in valueRW, ref entityObjectInfo))"
@@ -3351,11 +3382,19 @@
     "Pug.Other:SaveManager:_ClearCharacter:27": [
       "characterData[i].UpgradeIfOutdated();"
     ],
-    "Pug.Other:SaveSlotPlayOption:GoToCharacterTypeSelection:1-5": [
+    "Pug.Other:SaveSlotPlayOption:GoToCharacterTypeSelection:1-13": [
       "private void GoToCharacterTypeSelection()",
       "{",
       "Manager.saves.SetCharacterId(saveFileId);",
+      "if (Manager.saves.IsCreativeModeCharacter(saveFileId))",
+      "{",
+      "Manager.saves.SetCharacterType(saveFileId, CharacterType.Standard);",
+      "Manager.menu.PushMenu(RadicalMenu.MenuType.CHARACTER_CUSTOMIZATION);",
+      "}",
+      "else",
+      "{",
       "Manager.menu.PushMenu(RadicalMenu.MenuType.CHARACTER_TYPE_SELECTION);",
+      "}",
       "}"
     ],
     "Pug.Other:SaveSlotPlayOption:StartGame:1-13": [
@@ -3405,16 +3444,16 @@
       "JobHandle job = __ScheduleViaJobChunkExtension_0(new EquippedSlotChangeJob",
       "{"
     ],
-    "Pug.Other:SendClientInputSystem:OnUpdate:68": [
+    "Pug.Other:SendClientInputSystem:OnUpdate:87": [
       "Manager.input.touchpadInUse = inputModule.WasButtonPressedDownThisFrame(PlayerInput.InputType.TOUCHPAD);"
     ],
-    "Pug.Other:SerializeObjectJob:Execute:238": [
-      "if (batchInChunk.DidChange(ObjectData, serializedChunk.ChangeVersion))"
+    "Pug.Other:SerializeObjectJob:Execute:243": [
+      "if (batchInChunk.DidChange(ref ObjectData, serializedChunk.ChangeVersion))"
     ],
-    "Pug.Other:SerializeObjectJob:Execute:248": [
+    "Pug.Other:SerializeObjectJob:Execute:253": [
       "Amount = objectDataCD.amount,"
     ],
-    "Pug.Other:SerializeObjectJob:Execute:559": [
+    "Pug.Other:SerializeObjectJob:Execute:564": [
       "EntityTransaction.SetComponentData(entity23, new MapMarkerCustomDataSerializedCD"
     ],
     "Pug.Other:ServerSystem:OnUpdate:100-107": [
@@ -3603,6 +3642,9 @@
     "Pug.Other:TextManager:ShouldUseDynamicFont:8": [
       "flag = Manager.prefs.language == \"th\";"
     ],
+    "Pug.Other:TitleMenuIncompatibleModWarning:Start:122": [
+      "return string.Format(LocalizationManager.GetTranslation(\"Error/ModAlreadyLoadedFromSource\"), LocalizationManager.GetTranslation(source switch"
+    ],
     "Pug.Other:UIComponentMonoBehaviour:GetAllUIComponentChildren:4": [
       "GetComponentsInChildren(list);"
     ],
@@ -3623,6 +3665,24 @@
     ],
     "Pug.Other:UIComponentMonoBehaviour:RenderUIComponentOrphans:5": [
       "if (allUIComponentChild != this && allUIComponentChild.transform.parent != null && allUIComponentChild.transform.parent.GetComponent<UIComponentMonoBehaviour>() == null)"
+    ],
+    "Pug.Other:UIManager:ApplyAnyIconGradientMap:5-20": [
+      "DynamicBuffer<PetSkinPoolBuffer> buffer = PugDatabase.GetBuffer<PetSkinPoolBuffer>(containedObject.objectID);",
+      "if (buffer.Length > 0)",
+      "{",
+      "DataBlockAddress address = buffer[0].skinID;",
+      "if (InventoryHandler.TryGetExtraInventoryData<PetSkinCD>(containedObject, out var data))",
+      "{",
+      "for (int i = 0; i < buffer.Length; i++)",
+      "{",
+      "if (buffer[i].skinID == data.currentSkin)",
+      "{",
+      "address = data.currentSkin;",
+      "break;",
+      "}",
+      "}",
+      "}",
+      "GradientMapDataBlock primaryGradientMap = new DataBlockRef<GradientMapDataBlock>(address).Get();"
     ],
     "Pug.Other:UIManager:DeselectAnySelectedUIElement:1": [
       "public void DeselectAnySelectedUIElement()"
@@ -3723,7 +3783,7 @@
     "Pug.Other:UIelement:isMenuOption:1": [
       "public virtual bool isMenuOption => false;"
     ],
-    "Pug.Other:UnloadToSerializeWorldSystem:7-585": [
+    "Pug.Other:UnloadToSerializeWorldSystem:7-1043": [
       "public struct UnloadToSerializeWorldSystem : ISystem, ISystemCompilerGenerated",
       "{",
       "[BurstCompile]",
@@ -3739,11 +3799,11 @@
       "public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)",
       "{",
       "SerializedChunkMinMaxPosition chunkComponentData = chunk.GetChunkComponentData(ref SerializedChunkMinMaxPosition);",
-      "if (chunk.DidChange(LocalTransform, LastSystemVersion) || chunk.DidOrderChange(LastSystemVersion) || math.all((chunkComponentData.Max == 0) & (chunkComponentData.Min == 0)))",
+      "if (chunk.DidChange(ref LocalTransform, LastSystemVersion) || chunk.DidOrderChange(LastSystemVersion) || math.all((chunkComponentData.Max == 0) & (chunkComponentData.Min == 0)))",
       "{",
       "int2 int5 = new int2(int.MaxValue, int.MaxValue);",
       "int2 int6 = new int2(int.MinValue, int.MinValue);",
-      "NativeArray<LocalTransform> nativeArray = chunk.GetNativeArray(LocalTransform);",
+      "NativeArray<LocalTransform> nativeArray = chunk.GetNativeArray(ref LocalTransform);",
       "for (int i = 0; i < chunk.Count; i++)",
       "{",
       "int2 y = (int2)nativeArray[i].Position.xz;",
@@ -4094,12 +4154,12 @@
       "",
       "public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)",
       "{",
-      "SerializedChunkData chunkComponentData = chunk.GetChunkComponentData(SerializedChunkHandle);",
+      "SerializedChunkData chunkComponentData = chunk.GetChunkComponentData(ref SerializedChunkHandle);",
       "if (chunkComponentData.ChunkListIndex < 0 || chunkComponentData.StartIndex == 0)",
       "{",
       "return;",
       "}",
-      "SerializedChunkMinMaxPosition chunkComponentData2 = chunk.GetChunkComponentData(SerializedMinMaxPositionHandle);",
+      "SerializedChunkMinMaxPosition chunkComponentData2 = chunk.GetChunkComponentData(ref SerializedMinMaxPositionHandle);",
       "if (math.all((chunkComponentData2.Min == int2.zero) & (chunkComponentData2.Max == int2.zero)))",
       "{",
       "return;",
@@ -4302,6 +4362,464 @@
       "Entity entity2 = SerializedEntities[serializedChunkData.StartIndex + i];",
       "EntityTransactionSerializedWorld.AddComponent(entity2, ComponentType.ReadOnly<SerializedEntityPendingLoadCD>());",
       "}",
+      "}",
+      "}",
+      "",
+      "private static bool OverlapsAny(PugGeometry.AxisAlignedBoundingBox aabb, NativeList<PugGeometry.Circle> circles)",
+      "{",
+      "for (int i = 0; i < circles.Length; i++)",
+      "{",
+      "if (circles[i].Overlaps(aabb))",
+      "{",
+      "return true;",
+      "}",
+      "}",
+      "return false;",
+      "}",
+      "",
+      "[CompilerGenerated]",
+      "public void Execute(in ArchetypeChunk chunk, int chunkIndexInQuery, bool useEnabledMask, in v128 chunkEnabledMask)",
+      "{",
+      "IntPtr nativeArrayPtr = InternalCompilerInterface.UnsafeGetChunkEntityArrayIntPtr(chunk, __TypeHandle.__Unity_Entities_Entity_TypeHandle);",
+      "IntPtr nativeArrayPtr2 = InternalCompilerInterface.UnsafeGetChunkNativeArrayReadOnlyIntPtr(chunk, ref __TypeHandle.__UnloadedChunkCD_RO_ComponentTypeHandle);",
+      "int count = chunk.Count;",
+      "int num = 0;",
+      "if (!useEnabledMask)",
+      "{",
+      "for (int i = 0; i < count; i++)",
+      "{",
+      "Entity entity = InternalCompilerInterface.UnsafeGetCopyOfNativeArrayPtrElement<Entity>(nativeArrayPtr, i);",
+      "Execute(entity, in InternalCompilerInterface.UnsafeGetRefToNativeArrayPtrElement<UnloadedChunkCD>(nativeArrayPtr2, i));",
+      "num++;",
+      "}",
+      "return;",
+      "}",
+      "if (math.countbits(chunkEnabledMask.ULong0 ^ (chunkEnabledMask.ULong0 << 1)) + math.countbits(chunkEnabledMask.ULong1 ^ (chunkEnabledMask.ULong1 << 1)) - 1 <= 4)",
+      "{",
+      "int nextRangeBegin = 0;",
+      "int nextRangeEnd = 0;",
+      "while (InternalCompilerInterface.UnsafeTryGetNextEnabledBitRange(chunkEnabledMask, nextRangeEnd, out nextRangeBegin, out nextRangeEnd))",
+      "{",
+      "while (nextRangeBegin < nextRangeEnd)",
+      "{",
+      "Entity entity2 = InternalCompilerInterface.UnsafeGetCopyOfNativeArrayPtrElement<Entity>(nativeArrayPtr, nextRangeBegin);",
+      "Execute(entity2, in InternalCompilerInterface.UnsafeGetRefToNativeArrayPtrElement<UnloadedChunkCD>(nativeArrayPtr2, nextRangeBegin));",
+      "nextRangeBegin++;",
+      "num++;",
+      "}",
+      "}",
+      "return;",
+      "}",
+      "ulong num2 = chunkEnabledMask.ULong0;",
+      "int num3 = math.min(64, count);",
+      "for (int j = 0; j < num3; j++)",
+      "{",
+      "if ((num2 & 1) != 0L)",
+      "{",
+      "Entity entity3 = InternalCompilerInterface.UnsafeGetCopyOfNativeArrayPtrElement<Entity>(nativeArrayPtr, j);",
+      "Execute(entity3, in InternalCompilerInterface.UnsafeGetRefToNativeArrayPtrElement<UnloadedChunkCD>(nativeArrayPtr2, j));",
+      "num++;",
+      "}",
+      "num2 >>= 1;",
+      "}",
+      "num2 = chunkEnabledMask.ULong1;",
+      "for (int k = 64; k < count; k++)",
+      "{",
+      "if ((num2 & 1) != 0L)",
+      "{",
+      "Entity entity4 = InternalCompilerInterface.UnsafeGetCopyOfNativeArrayPtrElement<Entity>(nativeArrayPtr, k);",
+      "Execute(entity4, in InternalCompilerInterface.UnsafeGetRefToNativeArrayPtrElement<UnloadedChunkCD>(nativeArrayPtr2, k));",
+      "num++;",
+      "}",
+      "num2 >>= 1;",
+      "}",
+      "}",
+      "",
+      "private JobHandle __ThrowCodeGenException()",
+      "{",
+      "throw new Exception(\"This method should have been replaced by source gen.\");",
+      "}",
+      "",
+      "public void Run()",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void RunByRef()",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void Run(EntityQuery query)",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void RunByRef(EntityQuery query)",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle Schedule(JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleByRef(JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle Schedule(EntityQuery query, JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleByRef(EntityQuery query, JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public void Schedule()",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void ScheduleByRef()",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void Schedule(EntityQuery query)",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void ScheduleByRef(EntityQuery query)",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleParallel(JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleParallelByRef(JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleParallel(EntityQuery query, JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleParallelByRef(EntityQuery query, JobHandle dependsOn)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleParallel(EntityQuery query, JobHandle dependsOn, NativeArray<int> chunkBaseEntityIndices)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public JobHandle ScheduleParallelByRef(EntityQuery query, JobHandle dependsOn, NativeArray<int> chunkBaseEntityIndices)",
+      "{",
+      "return __ThrowCodeGenException();",
+      "}",
+      "",
+      "public void ScheduleParallel()",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void ScheduleParallelByRef()",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void ScheduleParallel(EntityQuery query)",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "public void ScheduleParallelByRef(EntityQuery query)",
+      "{",
+      "__ThrowCodeGenException();",
+      "}",
+      "",
+      "void IJobChunk.Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)",
+      "{",
+      "Execute(in chunk, unfilteredChunkIndex, useEnabledMask, in chunkEnabledMask);",
+      "}",
+      "}",
+      "",
+      "[BurstCompile]",
+      "private struct EndEntityTransactionJob : IJob",
+      "{",
+      "public EntityManager EntityManager;",
+      "",
+      "public void Execute()",
+      "{",
+      "EntityManager.EndExclusiveEntityTransaction();",
+      "}",
+      "}",
+      "",
+      "private struct TypeHandle",
+      "{",
+      "[Unity.Collections.ReadOnly]",
+      "public ComponentTypeHandle<LocalTransform> __Unity_Transforms_LocalTransform_RO_ComponentTypeHandle;",
+      "",
+      "public ComponentTypeHandle<SerializedChunkMinMaxPosition> __SerializedChunkMinMaxPosition_RW_ComponentTypeHandle;",
+      "",
+      "public FindEnabledPositions.InternalCompilerQueryAndHandleData __UnloadToSerializeWorldSystem_FindEnabledPositions_WithoutDefaultQuery_JobEntityTypeHandle;",
+      "",
+      "[Unity.Collections.ReadOnly]",
+      "public EntityTypeHandle __Unity_Entities_Entity_TypeHandle;",
+      "",
+      "[Unity.Collections.ReadOnly]",
+      "public ComponentTypeHandle<SerializedChunkMinMaxPosition> __SerializedChunkMinMaxPosition_RO_ComponentTypeHandle;",
+      "",
+      "[Unity.Collections.ReadOnly]",
+      "public ComponentTypeHandle<SerializedChunkData> __SerializedChunkData_RO_ComponentTypeHandle;",
+      "",
+      "[Unity.Collections.ReadOnly]",
+      "public ComponentTypeHandle<ObjectDataCD> __ObjectDataCD_RO_ComponentTypeHandle;",
+      "",
+      "[Unity.Collections.ReadOnly]",
+      "public ComponentTypeHandle<DirectionCD> __DirectionCD_RO_ComponentTypeHandle;",
+      "",
+      "public FindUnloadedChunksToLoad.InternalCompilerQueryAndHandleData __UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle;",
+      "",
+      "[MethodImpl(MethodImplOptions.AggressiveInlining)]",
+      "public void __AssignHandles(ref SystemState state)",
+      "{",
+      "__Unity_Transforms_LocalTransform_RO_ComponentTypeHandle = state.GetComponentTypeHandle<LocalTransform>(isReadOnly: true);",
+      "__SerializedChunkMinMaxPosition_RW_ComponentTypeHandle = state.GetComponentTypeHandle<SerializedChunkMinMaxPosition>();",
+      "__UnloadToSerializeWorldSystem_FindEnabledPositions_WithoutDefaultQuery_JobEntityTypeHandle.Init(ref state, assignDefaultQuery: false);",
+      "__Unity_Entities_Entity_TypeHandle = state.GetEntityTypeHandle();",
+      "__SerializedChunkMinMaxPosition_RO_ComponentTypeHandle = state.GetComponentTypeHandle<SerializedChunkMinMaxPosition>(isReadOnly: true);",
+      "__SerializedChunkData_RO_ComponentTypeHandle = state.GetComponentTypeHandle<SerializedChunkData>(isReadOnly: true);",
+      "__ObjectDataCD_RO_ComponentTypeHandle = state.GetComponentTypeHandle<ObjectDataCD>(isReadOnly: true);",
+      "__DirectionCD_RO_ComponentTypeHandle = state.GetComponentTypeHandle<DirectionCD>(isReadOnly: true);",
+      "__UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle.Init(ref state, assignDefaultQuery: true);",
+      "}",
+      "}",
+      "",
+      "[UnmanagedFunctionPointer(CallingConvention.Cdecl)]",
+      "internal delegate void __codegen__OnCreate_000038E5$PostfixBurstDelegate(IntPtr self, IntPtr state);",
+      "",
+      "internal static class __codegen__OnCreate_000038E5$BurstDirectCall",
+      "{",
+      "private static IntPtr Pointer;",
+      "",
+      "[BurstDiscard]",
+      "private static void GetFunctionPointerDiscard(ref IntPtr P_0)",
+      "{",
+      "if (Pointer == (IntPtr)0)",
+      "{",
+      "Pointer = BurstCompiler.CompileFunctionPointer<__codegen__OnCreate_000038E5$PostfixBurstDelegate>(__codegen__OnCreate).Value;",
+      "}",
+      "P_0 = Pointer;",
+      "}",
+      "",
+      "private static IntPtr GetFunctionPointer()",
+      "{",
+      "nint result = 0;",
+      "GetFunctionPointerDiscard(ref result);",
+      "return result;",
+      "}",
+      "",
+      "public unsafe static void Invoke(IntPtr self, IntPtr state)",
+      "{",
+      "if (BurstCompiler.IsEnabled)",
+      "{",
+      "IntPtr functionPointer = GetFunctionPointer();",
+      "if (functionPointer != (IntPtr)0)",
+      "{",
+      "((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)functionPointer)(self, state);",
+      "return;",
+      "}",
+      "}",
+      "__codegen__OnCreate$BurstManaged(self, state);",
+      "}",
+      "}",
+      "",
+      "private EntityArchetype _unloadedChunkArchetype;",
+      "",
+      "private TypeHandle __TypeHandle;",
+      "",
+      "private EntityQuery __query_959651964_0;",
+      "",
+      "private EntityQuery __query_959651964_1;",
+      "",
+      "private EntityQuery __query_959651964_2;",
+      "",
+      "private EntityQuery __query_959651964_3;",
+      "",
+      "private EntityQuery __query_959651964_4;",
+      "",
+      "private EntityQuery __query_959651964_5;",
+      "",
+      "[BurstCompile]",
+      "public void OnCreate(ref SystemState state)",
+      "{",
+      "NativeArray<ComponentType> types = new NativeArray<ComponentType>(1, Allocator.Temp) { [0] = ComponentType.ReadOnly<UnloadedChunkCD>() };",
+      "_unloadedChunkArchetype = state.EntityManager.CreateArchetype(types);",
+      "types.Dispose();",
+      "state.RequireForUpdate<InitialLoadingDoneCD>();",
+      "state.RequireForUpdate<SerializeWorldDataCD>();",
+      "state.RequireForUpdate<BeginSimulationEntityCommandBufferSystem.Singleton>();",
+      "state.RequireForUpdate<ObjectLookupWriterCD>();",
+      "}",
+      "",
+      "public void OnUpdate(ref SystemState state)",
+      "{",
+      "EntityCommandBuffer eCB = __query_959651964_3.GetSingleton<BeginSimulationEntityCommandBufferSystem.Singleton>().CreateCommandBuffer(state.WorldUnmanaged);",
+      "SerializeWorldDataCD singleton = __query_959651964_4.GetSingleton<SerializeWorldDataCD>();",
+      "NativeList<Entity> serializedEntities = singleton.serializedEntities;",
+      "NativeList<SerializedChunkData> chunks = singleton.chunks;",
+      "CalculateMinMaxPositionJob jobData = new CalculateMinMaxPositionJob",
+      "{",
+      "LocalTransform = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__Unity_Transforms_LocalTransform_RO_ComponentTypeHandle, ref state),",
+      "SerializedChunkMinMaxPosition = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__SerializedChunkMinMaxPosition_RW_ComponentTypeHandle, ref state),",
+      "LastSystemVersion = state.LastSystemVersion",
+      "};",
+      "EntityQuery query = __query_959651964_0;",
+      "state.Dependency = JobChunkExtensions.Schedule(jobData, query, state.Dependency);",
+      "EntityQuery entityQuery = __query_959651964_1;",
+      "FindEnabledPositions job = new FindEnabledPositions",
+      "{",
+      "KeepAreaLoaded = new NativeList<PugGeometry.Circle>(12, state.WorldUpdateAllocator),",
+      "LoadArea = new NativeList<PugGeometry.Circle>(12, state.WorldUpdateAllocator),",
+      "LoadAreaImmediately = new NativeList<PugGeometry.Circle>(12, state.WorldUpdateAllocator)",
+      "};",
+      "state.Dependency = __ScheduleViaJobChunkExtension_0(job, entityQuery, state.Dependency, ref state, hasUserDefinedQuery: true);",
+      "if (singleton.State == SerializeWorldState.UpdatingOutputWorld)",
+      "{",
+      "UnloadChunksTooFarAway jobData2 = new UnloadChunksTooFarAway",
+      "{",
+      "ECB = eCB,",
+      "KeepAreaLoaded = job.KeepAreaLoaded,",
+      "Chunks = chunks,",
+      "EntityTypeHandle = InternalCompilerInterface.GetEntityTypeHandle(ref __TypeHandle.__Unity_Entities_Entity_TypeHandle, ref state),",
+      "SerializedMinMaxPositionHandle = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__SerializedChunkMinMaxPosition_RO_ComponentTypeHandle, ref state),",
+      "SerializedChunkHandle = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__SerializedChunkData_RO_ComponentTypeHandle, ref state),",
+      "UnloadedChunkArchetype = _unloadedChunkArchetype,",
+      "ObjectLookupWriter = __query_959651964_5.GetSingleton<ObjectLookupWriterCD>(),",
+      "ObjectDataTypeHandle = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__ObjectDataCD_RO_ComponentTypeHandle, ref state),",
+      "DirectionTypeHandle = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__DirectionCD_RO_ComponentTypeHandle, ref state),",
+      "LocalTransformTypeHandle = InternalCompilerInterface.GetComponentTypeHandle(ref __TypeHandle.__Unity_Transforms_LocalTransform_RO_ComponentTypeHandle, ref state)",
+      "};",
+      "EntityQuery query2 = __query_959651964_2;",
+      "state.Dependency = JobChunkExtensions.Schedule(jobData2, query2, state.Dependency);",
+      "}",
+      "if (singleton.State == SerializeWorldState.Idle)",
+      "{",
+      "eCB.AddComponent<AreaLoadedCD>(entityQuery, EntityQueryCaptureMode.AtRecord);",
+      "FindUnloadedChunksToLoad job2 = new FindUnloadedChunksToLoad",
+      "{",
+      "ECB = eCB,",
+      "EntityTransactionSerializedWorld = singleton.entityManager.BeginExclusiveEntityTransaction(),",
+      "LoadArea = job.LoadArea,",
+      "LoadAreaImmediately = job.LoadAreaImmediately,",
+      "SerializedEntities = serializedEntities,",
+      "FreeSerializedEntities = singleton.freeRangeList,",
+      "Chunks = chunks,",
+      "FreeChunks = singleton.freeChunks",
+      "};",
+      "state.Dependency = __ScheduleViaJobChunkExtension_1(job2, __TypeHandle.__UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle.DefaultQuery, state.Dependency, ref state, hasUserDefinedQuery: false);",
+      "EndEntityTransactionJob jobData3 = new EndEntityTransactionJob",
+      "{",
+      "EntityManager = singleton.entityManager",
+      "};",
+      "state.Dependency = IJobExtensions.Schedule(jobData3, state.Dependency);",
+      "}",
+      "}",
+      "",
+      "[MethodImpl(MethodImplOptions.AggressiveInlining)]",
+      "private JobHandle __ScheduleViaJobChunkExtension_0(FindEnabledPositions job, EntityQuery query, JobHandle dependency, ref SystemState state, bool hasUserDefinedQuery)",
+      "{",
+      "dependency = __TypeHandle.__UnloadToSerializeWorldSystem_FindEnabledPositions_WithoutDefaultQuery_JobEntityTypeHandle.UpdateBaseEntityIndexArray(ref job, query, dependency, ref state);",
+      "__TypeHandle.__UnloadToSerializeWorldSystem_FindEnabledPositions_WithoutDefaultQuery_JobEntityTypeHandle.AssignEntityManager(ref job, state.EntityManager);",
+      "__TypeHandle.__UnloadToSerializeWorldSystem_FindEnabledPositions_WithoutDefaultQuery_JobEntityTypeHandle.__TypeHandle.Update(ref state);",
+      "return __TypeHandle.__UnloadToSerializeWorldSystem_FindEnabledPositions_WithoutDefaultQuery_JobEntityTypeHandle.Schedule(ref job, query, dependency);",
+      "}",
+      "",
+      "[MethodImpl(MethodImplOptions.AggressiveInlining)]",
+      "private JobHandle __ScheduleViaJobChunkExtension_1(FindUnloadedChunksToLoad job, EntityQuery query, JobHandle dependency, ref SystemState state, bool hasUserDefinedQuery)",
+      "{",
+      "dependency = __TypeHandle.__UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle.UpdateBaseEntityIndexArray(ref job, query, dependency, ref state);",
+      "__TypeHandle.__UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle.AssignEntityManager(ref job, state.EntityManager);",
+      "__TypeHandle.__UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle.__TypeHandle.Update(ref state);",
+      "return __TypeHandle.__UnloadToSerializeWorldSystem_FindUnloadedChunksToLoad_WithDefaultQuery_JobEntityTypeHandle.Schedule(ref job, query, dependency);",
+      "}",
+      "",
+      "[MethodImpl(MethodImplOptions.AggressiveInlining)]",
+      "private void __AssignQueries(ref SystemState state)",
+      "{",
+      "EntityQueryBuilder entityQueryBuilder = new EntityQueryBuilder(Allocator.Temp);",
+      "EntityQueryBuilder entityQueryBuilder2 = entityQueryBuilder.WithAll<LocalTransform>();",
+      "entityQueryBuilder2 = entityQueryBuilder2.WithAllChunkComponent<SerializedChunkMinMaxPosition>();",
+      "entityQueryBuilder2 = entityQueryBuilder2.WithOptions(EntityQueryOptions.IncludeDisabledEntities);",
+      "__query_959651964_0 = entityQueryBuilder2.Build(ref state);",
+      "entityQueryBuilder.Reset();",
+      "entityQueryBuilder2 = entityQueryBuilder.WithAll<KeepAreaLoadedCD, LocalTransform>();",
+      "__query_959651964_1 = entityQueryBuilder2.Build(ref state);",
+      "entityQueryBuilder.Reset();",
+      "entityQueryBuilder2 = entityQueryBuilder.WithAllChunkComponent<SerializedChunkMinMaxPosition>();",
+      "entityQueryBuilder2 = entityQueryBuilder2.WithOptions(EntityQueryOptions.IncludeDisabledEntities);",
+      "__query_959651964_2 = entityQueryBuilder2.Build(ref state);",
+      "entityQueryBuilder.Reset();",
+      "entityQueryBuilder2 = entityQueryBuilder.WithAll<BeginSimulationEntityCommandBufferSystem.Singleton>();",
+      "entityQueryBuilder2 = entityQueryBuilder2.WithOptions(EntityQueryOptions.IncludeSystems);",
+      "__query_959651964_3 = entityQueryBuilder2.Build(ref state);",
+      "entityQueryBuilder.Reset();",
+      "entityQueryBuilder2 = entityQueryBuilder.WithAll<SerializeWorldDataCD>();",
+      "entityQueryBuilder2 = entityQueryBuilder2.WithOptions(EntityQueryOptions.IncludeSystems);",
+      "__query_959651964_4 = entityQueryBuilder2.Build(ref state);",
+      "entityQueryBuilder.Reset();",
+      "entityQueryBuilder2 = entityQueryBuilder.WithAll<ObjectLookupWriterCD>();",
+      "entityQueryBuilder2 = entityQueryBuilder2.WithOptions(EntityQueryOptions.IncludeSystems);",
+      "__query_959651964_5 = entityQueryBuilder2.Build(ref state);",
+      "entityQueryBuilder.Reset();",
+      "entityQueryBuilder.Dispose();",
+      "}",
+      "",
+      "public void OnCreateForCompiler(ref SystemState state)",
+      "{",
+      "__AssignQueries(ref state);",
+      "__TypeHandle.__AssignHandles(ref state);",
+      "}",
+      "",
+      "[BurstCompile]",
+      "[Unity.Entities.MonoPInvokeCallback(typeof(SystemBaseDelegates.Function))]",
+      "internal static void __codegen__OnCreate(IntPtr self, IntPtr state)",
+      "{",
+      "__codegen__OnCreate_000038E5$BurstDirectCall.Invoke(self, state);",
+      "}",
+      "",
+      "[Unity.Entities.MonoPInvokeCallback(typeof(SystemBaseDelegates.Function))]",
+      "internal unsafe static void __codegen__OnUpdate(IntPtr self, IntPtr state)",
+      "{",
+      "((UnloadToSerializeWorldSystem*)self.ToPointer())->OnUpdate(ref *(SystemState*)state.ToPointer());",
+      "}",
+      "",
+      "[Unity.Entities.MonoPInvokeCallback(typeof(SystemBaseDelegates.Function))]",
+      "internal unsafe static void __codegen__OnCreateForCompiler(IntPtr self, IntPtr state)",
+      "{",
+      "((UnloadToSerializeWorldSystem*)self.ToPointer())->OnCreateForCompiler(ref *(SystemState*)state.ToPointer());",
+      "}",
+      "",
+      "[MethodImpl(MethodImplOptions.AggressiveInlining)]",
+      "[BurstCompile]",
+      "[Unity.Entities.MonoPInvokeCallback(typeof(SystemBaseDelegates.Function))]",
+      "internal unsafe static void __codegen__OnCreate$BurstManaged(IntPtr self, IntPtr state)",
+      "{",
+      "((UnloadToSerializeWorldSystem*)self.ToPointer())->OnCreate(ref *(SystemState*)state.ToPointer());",
+      "}",
       "}"
     ],
     "Pug.Other:UpdateHealthFromBufferJob:Execute:299": [
@@ -4326,7 +4844,7 @@
       "if (_visibilityState == 0)"
     ],
     "Pug.Other:WorldLabel:UpdateWorldText:9": [
-      "if (_visibilityState == 1 && Manager.main.player.GetCurrentInteractableObject() != GetComponentInChildren<InteractableObject>())"
+      "if (_visibilityState == 1 && text != string.Empty && Manager.main.player.GetCurrentInteractableObject() != GetComponentInChildren<InteractableObject>())"
     ],
     "Pug.UnityExtensions:MathUtilities:Clamp:1": [
       "public static int Clamp(int x, int low, int high)"
@@ -4546,14 +5064,41 @@
       "select p;",
       "_disallowedTypes = new HashSet<Type>(collection);"
     ],
-    "PugMod.Loader:Loader:Add:15": [
-      "_needsReload = true;"
-    ],
     "PugMod.Loader:Loader:AddEntitySystems:28": [
       "SystemBaseRegistry.AddUnmanagedSystemType(item.SystemType, BurstRuntime.GetHashCode64(item.SystemType), array[0], array[1], array[2], array[3], array[4], array[5], item.FullName, 0);"
     ],
-    "PugMod.Loader:Loader:AddMod:5": [
+    "PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, \u2026):18": [
+      "_needsReload = true;"
+    ],
+    "PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, \u2026):5-16": [
+      "if (!supportsCurrentVersion && !_config.unsupportedModsToLoad.Contains(metadata.guid))",
+      "{",
+      "UnityEngine.Debug.Log(\"not loading incompatible mod \" + metadata.name);",
+      "_notLoadedMods.Add(new NotLoadedMod",
+      "{",
+      "ModId = modId,",
+      "Metadata = metadata,",
+      "Reason = \"ModDoesNotSupportVersion\",",
+      "CanForceLoad = true",
+      "});",
+      "return false;",
+      "}"
+    ],
+    "PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, \u2026):7": [
       "UnityEngine.Debug.Log(\"not loading incompatible mod \" + metadata.name);"
+    ],
+    "PugMod.Loader:Loader:GetModKey:4-14": [
+      "if (string.IsNullOrEmpty(metadata.guid))",
+      "{",
+      "text = metadata.name;",
+      "if (text == null)",
+      "{",
+      "return string.Empty;",
+      "}",
+      "}",
+      "else",
+      "{",
+      "text = metadata.guid;"
     ],
     "PugMod.Loader:Loader:HarmonyPatchAssembly:1-15": [
       "private static void HarmonyPatchAssembly(Mod mod, ScriptAssembly assembly, HarmonyBootstrap harmony, InvokeChecker checker)",
@@ -4718,10 +5263,10 @@
     "PugMod.Loader:Loader:LoadScripts:84": [
       "HarmonyPatchAssembly(mod, scriptAssembly, _harmony, _checker);"
     ],
-    "PugMod.Loader:Loader:Reload:109": [
+    "PugMod.Loader:Loader:Reload:110": [
       "loadedMod2.EarlyInit();"
     ],
-    "PugMod.Loader:Loader:Reload:124": [
+    "PugMod.Loader:Loader:Reload:125": [
       "loadedMod3.ModObjectLoaded(loadedAsset);"
     ],
     "PugMod.Loader:Loader:Reload:14": [
@@ -4747,10 +5292,10 @@
       "{",
       "WriteConfig();"
     ],
-    "PugMod.Loader:Loader:Reload:56": [
-      "_mods = _sorter.SortMods(_mods, _config.preferredLoadOrder);"
+    "PugMod.Loader:Loader:Reload:57": [
+      "_mods = _sorter.SortMods(mods, _config.preferredLoadOrder);"
     ],
-    "PugMod.Loader:Loader:Reload:62-91": [
+    "PugMod.Loader:Loader:Reload:63-99": [
       "if (!Load(mod, out var loadError))",
       "{",
       "_notLoadedMods.Add(new NotLoadedMod",
@@ -4761,8 +5306,8 @@
       "Reason = loadError.ToString()",
       "});",
       "Reset(mod);",
-      "_mods.RemoveAt(j);",
-      "j--;",
+      "_mods.RemoveAt(num2);",
+      "num2--;",
       "result = false;",
       "continue;",
       "}",
@@ -4780,12 +5325,19 @@
       "UnityEngine.Debug.LogException(exception);",
       "}",
       "}",
-      "_loadedMods.Add(new LoadedMod"
+      "_loadedMods.Add(new LoadedMod",
+      "{",
+      "ModId = mod.ModId,",
+      "Metadata = mod.Metadata,",
+      "Handlers = mod.LoadedMods,",
+      "Assets = mod.LoadedAssets,",
+      "AssetBundles = mod.LoadedBundles",
+      "});"
     ],
-    "PugMod.Loader:Loader:Reload:96": [
+    "PugMod.Loader:Loader:Reload:97": [
       "Assets = mod.LoadedAssets,"
     ],
-    "PugMod.Loader:Loader:Remove:27": [
+    "PugMod.Loader:Loader:Remove:32": [
       "_needsReload = true;"
     ],
     "PugMod.Loader:Loader:Update:1": [
@@ -4806,11 +5358,14 @@
     "PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long):3": [
       "return CreateRuntimeInstance(type, modId, DataBlockAddress.NewAddress(), overloadExisting: false);"
     ],
-    "PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, \u2026):15": [
-      "_addressField.SetValue(scriptableDataBlock, GetInstanceAddress(runtimeLoader.modGuid, address));"
+    "PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress):3": [
+      "return CreateRuntimeInstance(type, modId, address, overloadExisting: true);"
     ],
-    "PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, \u2026):16": [
+    "PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, \u2026):20": [
       "_overloadField.SetValue(scriptableDataBlock, new DataBlockRef<ScriptableDataBlock>(address));"
+    ],
+    "PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, \u2026):24": [
+      "_addressField.SetValue(scriptableDataBlock, address);"
     ],
     "PugMod.Loader:RuntimeDataBlocks:EnsureRegistrationOpen:9": [
       "throw new InvalidOperationException(\"Runtime data blocks must be created before ScriptableData loading starts. Try creating your runtime datablocks in IMod.EarlyInit()\");"
@@ -4903,16 +5458,19 @@
       "bool flag2 = ModVersion.IsCompatible(Application.version, entry.Tags);"
     ],
     "PugMod.Loader:SteamWorkshopLoader:InitAsync:58": [
-      "if (!Integration.Instance.AddMod(metadata, entry.Directory, (long)entry.Id.Value, flag2))"
+      "if (!Integration.Instance.AddMod(metadata, entry.Directory, (long)entry.Id.Value, flag2, ModSource.SteamWorkshop))"
     ],
     "PugMod.Loader:SystemMethodWrapper:SystemMethodWrapper:3": [
       "DynamicMethod dynamicMethod = new DynamicMethod(\"_forwardingFunc_\" + methodInfo.Name, null, new Type[2]"
     ],
-    "PugMod.Platform:ModIOLoader:Init:37": [
+    "PugMod.Platform:ModIOLoader:Init:32": [
       "bool flag2 = ModVersion.IsCompatible(Application.version, subscribedMod.modProfile.tags);"
     ],
-    "PugMod.Platform:ModIOLoader:Init:64": [
-      "UnityEngine.Debug.Log(\"loaded mod \" + metadata.name + \" from mod.io (\" + subscribedMod.modProfile.name + \")\");"
+    "PugMod.Platform:ModIOLoader:Init:53": [
+      "if (!Integration.Instance.AddMod(metadata, subscribedMod.directory, subscribedMod.modProfile.id, flag2, ModSource.ModIo, subscribedMod.enabled))"
+    ],
+    "PugMod.Platform:ModIOLoader:Init:59": [
+      "UnityEngine.Debug.Log($\"registered mod {metadata.name} from mod.io ({subscribedMod.modProfile.name}), enabled: {subscribedMod.enabled}\");"
     ],
     "PugMod.SDK.Runtime:BurstDisabler:CreateCompleteDependencyPatch:1": [
       "private static void CreateCompleteDependencyPatch(Type systemType, Harmony harmony, List<MethodInfo> patchedMethods, bool isManaged)"
@@ -5101,11 +5659,6 @@
     "ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:1": [
       "private static void AddDataBlocksToRuntimeLists(IEnumerable<ScriptableDataBlock> dataBlocks)"
     ],
-    "ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:12-14": [
-      "if (s_dataBlockLookup.TryGetValue(dataBlock.address, out var value) && (object)value != dataBlock)",
-      "{",
-      "continue;"
-    ],
     "ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:26": [
       "value3 = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type));"
     ],
@@ -5113,18 +5666,37 @@
       "value4.Add(dataBlock, value2.Count);",
       "value2.Add(dataBlock);"
     ],
-    "ScriptableData:ScriptableData:Initialize:51-54": [
-      "if (!dictionary.TryGetValue(dataBlock.address, out var value4))",
+    "ScriptableData:ScriptableData:Initialize:23-29": [
+      "ScriptableDataBlock item = ResolveOverloadRecursive(item2, item2.address, s_dataBlockLookup, overloadedDataBlocks, rootAddress);",
+      "if (!item2.m_overload.hasAddress)",
       "{",
-      "resolvedDataBlocks.Add(dataBlock.address, dataBlock);",
-      "return dataBlock;"
+      "hashSet.Add(item);",
+      "}",
+      "}",
+      "AddDataBlocksToRuntimeLists(list.Where(hashSet.Contains));"
     ],
-    "ScriptableData:ScriptableData:Initialize:65-69": [
-      "value3 = ProcessOverload(value3, ResolveOverloadRecursive(item3, startingDataBlockAddress, resolvedDataBlocks, dictionary));",
+    "ScriptableData:ScriptableData:Initialize:24-29": [
+      "if (!item2.m_overload.hasAddress)",
+      "{",
+      "hashSet.Add(item);",
+      "}",
+      "}",
+      "AddDataBlocksToRuntimeLists(list.Where(hashSet.Contains));"
+    ],
+    "ScriptableData:ScriptableData:Initialize:67-79": [
+      "foreach (ScriptableDataBlock item4 in value4)",
+      "{",
+      "if (item4.address == startingDataBlockAddress)",
+      "{",
+      "UnityEngine.Debug.LogError(\"circular dependency among overloads for \" + dataBlock.name);",
+      "}",
+      "else",
+      "{",
+      "value3 = ProcessOverload(value3, ResolveOverloadRecursive(item4, startingDataBlockAddress, resolvedDataBlocks, dictionary, dataBlockAddress));",
       "}",
       "}",
       "UnityEngine.Debug.Log(\"data block \" + dataBlock.name + \" resolved to \" + value3.name);",
-      "resolvedDataBlocks.Add(dataBlock.address, value3);"
+      "resolvedDataBlocks[dataBlock.address] = value3;"
     ],
     "ScriptableData:ScriptableData:Initialize:8": [
       "foreach (var s_dataBlockLoader in s_dataBlockLoaders)"
@@ -5280,5 +5852,5 @@
       "public HashSet<ModId> disabledMods = new HashSet<ModId>();"
     ]
   },
-  "game_version": "1.3.0.6-6e73"
+  "game_version": "1.3.1.3-35bc"
 }

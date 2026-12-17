@@ -66,11 +66,14 @@ finished export. The import behind the button still takes such a folder, so
     uv run utils/patch_sdk.py apply
     uv run utils/export_game_assets.py <target-dir>
 
-Then press *Update Game Assets* and choose `<target-dir>`. The import removes the
-asset package in the project first and then builds a new one, so do not interrupt
-it. Assets the game's catalog names get their original GUIDs; sprites, textures and
-fonts keep AssetRipper's, which differ from export to export. An SDK update
-overwrites the patch, so apply it again afterwards.
+Then press *Update Game Assets* and choose `<target-dir>`. The import removes
+the asset package in the project first and then builds a new one, so do not
+interrupt it, and keep the Unity window in front until the success dialog: in
+the first run on macOS (2026-12-17, export of 1.3.1.3) the last step started
+only after almost three idle minutes, probably because Unity was in the
+background. Assets the game's catalog names get their original GUIDs; sprites,
+textures and fonts keep AssetRipper's, which differ from export to export. An
+SDK update overwrites the patch, so apply it again afterwards.
 
 The catalog is `StreamingAssets/aa/catalog.bin` from the game, which AssetRipper
 leaves out and the script adds. The SDK's own check refuses a folder without it.
@@ -137,6 +140,12 @@ bytes, so it was measured on 2026-10-23, in the Steam-only build mode:
 - **Across an SDK update.** sign-labels 1.0.0, published on 2026-10-01, rebuilt
   from its tag after the SDK update of 2026-10-08 (`6753598`): 60624 bytes,
   mod.io's figure for that modfile.
+- **Not across the SDK's 1.3.1.0 update.** It writes a new field, `"version": ""`,
+  into every `ModManifest.json`. map-markers-enhanced, built on 2026-12-17 from
+  the code of its published version, came out 19 bytes larger, and the manifest
+  was the only file that differed. So `--steam-only` refuses a release that was
+  published before that update; the repair is `CK_STEAM_CONTENT` with mod.io's own
+  modfile ([publishing](publishing.md#publishing-to-the-steam-workshop)).
 
 Two conditions belong to the result. The recompile `touch` above is part of
 it: two map-markers-enhanced publish builds from 2026-10-07, made while one

@@ -181,7 +181,7 @@ its icon is no longer a slot but a data block ([world and mechanics](world-and-m
 GUID, and a variant index
 (`Pug.ECS.Components:MapMarkerCustomDataSerializedCD:iconAddress:1`,
 `Pug.ECS.Components:MapMarkerCustomDataSerializedCD:variantIndex:1`), written from the
-runtime `MapMarkerCustomDataCD` (`Pug.Other:SerializeObjectJob:Execute:559`) —
+runtime `MapMarkerCustomDataCD` (`Pug.Other:SerializeObjectJob:Execute:564`) —
 and `NameSerializedCD`, the marker's name as a `FixedString64Bytes`
 (`Pug.ECS.Components:NameSerializedCD:Value:1`). So a 1.3 save does hold marker text.
 
@@ -277,8 +277,8 @@ between releases — read it rather than hardcoding it.
 **A changed `Amount` on an existing marker is saved.** `SerializeObjectJob`
 rewrites `ObjectDataSerializedCD` from the live `ObjectDataCD` in every chunk
 whose `ObjectDataCD` changed since the last save
-(`Pug.Other:SerializeObjectJob:Execute:238`, the `Amount` copy at
-`Pug.Other:SerializeObjectJob:Execute:248`). Measured on 1.3.0.2: a mod set
+(`Pug.Other:SerializeObjectJob:Execute:243`, the `Amount` copy at
+`Pug.Other:SerializeObjectJob:Execute:253`). Measured on 1.3.0.2: a mod set
 `Amount` from `6016`–`6028` to 1 on those 62 markers on a copy of the world, and
 a scan of the next save found none left at or above 6000.
 

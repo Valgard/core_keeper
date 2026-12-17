@@ -679,7 +679,7 @@ the player at all.
 | `PlacementHandler.Activate` | `(ref PlacementCD, Entity placementPrefab, ComponentLookup<ObjectPropertiesCD>, ComponentLookup<TileCD>, ComponentLookup<PseudoTileCD>)` | no — there is no player entity in the signature |
 
 Vanilla reads that buffer lookup exactly this way in `UpdateJob.Execute`
-(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):13`),
+(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):20`),
 so it is a supported route rather than a trick. If your hook sits on `Activate`,
 no amount of lookup juggling will get you an inventory; move the work to
 `UpdatePlaceablePosition` instead.
@@ -722,7 +722,7 @@ The named constants:
 | `UNLOADED_WORLD_SEGMENT_SIZE_LOG2` | 7 (serialized world segment = 128 tiles) |
 
 `UnloadToSerializeWorldSystem` / `FindUnloadedChunksToLoad`
-(`Pug.Other:UnloadToSerializeWorldSystem:7-585`) build the keep-loaded, load and
+(`Pug.Other:UnloadToSerializeWorldSystem:7-1043`) build the keep-loaded, load and
 load-immediately circles from those radii: a segment's entities are destroyed
 when its AABB overlaps no 300-circle, and re-created when it overlaps the 250 or
 200 circles.
@@ -1022,7 +1022,7 @@ two distinct consume sites:
 | Event | Where | What happens |
 |---|---|---|
 | Capture | `CageCattle()` `Pug.Other:Casting:CageCattle:1` | Gated on `objectID == ObjectID.CattleCage`; calls `EntityUtility.DropPetInCage(...)`, `DestroyEntity(cattle)` (`Pug.Other:Casting:CageCattle:47`), then `Create.ConsumeEntityAt(.., 1, destroy: true, ..)` (`Pug.Other:Casting:CageCattle:51`) eats the empty box |
-| Release | `PlaceItem()` `Pug.Other:PlaceObjectSlot:PlaceItem:147` | The carried item is placed and consumed via `Create.ConsumeEntityAt(.., destroy: false, ..)`, amount from `objectDataCD2.amount` (`Pug.Other:PlaceObjectSlot:PlaceItem:133-136`); `Pug.Other:PlaceObjectSlot:PlaceItem:69` is the `else` branch, not the consume |
+| Release | `PlaceItem()` `Pug.Other:PlaceObjectSlot:PlaceItem:145` | The carried item is placed and consumed via `Create.ConsumeEntityAt(.., 1, destroy: false, ..)`, always one since 1.3.1 (before, `objectDataCD2.amount` for a creature); for a creature the placed variation comes from the item (`Pug.Other:PlaceObjectSlot:PlaceItem:132-135`); `Pug.Other:PlaceObjectSlot:PlaceItem:69` is the `else` branch, not the consume |
 
 **There is no "filled box" item.** This is the natural assumption and it is
 wrong. `DropPetInCage` spawns a `DroppedItem` that carries the
@@ -1074,22 +1074,47 @@ skin collection is necessarily mod-owned state.
 
 | Fact | Detail |
 |---|---|
-| Skin storage | `PetSkinCD { int skinIndex }`, an `[InventoryAuxDataComponent]` in the world-global `InventoryAuxDataSystem` — not a variation, not a direct entity component |
-| Assignment | Random on hatch, `rng.NextInt(maxSkins)` |
+| Skin storage | Since 1.3.1 `PetSkinCD { DataBlockAddress currentSkin }` (`Pug.ECS.Components:PetSkinCD:currentSkin:2`), before that `{ int skinIndex }`: an `[InventoryAuxDataComponent]` in the world-global `InventoryAuxDataSystem` — not a variation, not a direct entity component |
+| Assignment | Random on hatch, from the pet's `PetSkinPoolBuffer` (`Pug.Other:PetInitSystem:OnUpdate:54`) |
 | ObjectID | All skins of a pet share one ID (`PetDog` = 1222) |
-| Skin count | `Manager.ui.petInfosTable.GetPetSkinInfo(id).skins.Count` — `PetCD.maxSkins` is baked from this same value (`Pug.ECS.Conversion:PetConverter:Convert:3`) |
-| Rendering | Gradient recolours of the base `ObjectInfo.icon` (`_GradientMap` from `skins[i].primaryGradientMap` plus the `USE_GRADIENT_MAP` keyword on the `Amplify/UISpriteColorReplace` shader), not separate sprites; `GradientMapDataBlock` lives in `PugSprite.dll` (`PugSprite:GradientMapDataBlock:1`, global namespace) — only its base `ScriptableDataBlock` is in `ScriptableData.dll` (`ScriptableData:ScriptableDataBlock:1`) |
+| Skins of a pet | `PugDatabase.GetBuffer<PetSkinPoolBuffer>(id)`, one address per skin, baked from the `skins` of the pet's `PetDataBlock` (`Pug.ECS.Conversion:PetConverter:Convert:28-40`); `PetCD.maxSkins` and `Manager.ui.petInfosTable` are gone, the `PetInfosTable` resource still ships but is marked obsolete |
+| Rendering | Gradient recolours of the base `ObjectInfo.icon` (`_GradientMap` from the `GradientMapDataBlock` at the skin's address, the pool's first skin when the stored one is not in the pool, `Pug.Other:UIManager:ApplyAnyIconGradientMap:5-20`, plus the `USE_GRADIENT_MAP` keyword on the `Amplify/UISpriteColorReplace` shader), not separate sprites; `GradientMapDataBlock` lives in `PugSprite.dll` (`PugSprite:GradientMapDataBlock:1`, global namespace) — only its base `ScriptableDataBlock` is in `ScriptableData.dll` (`ScriptableData:ScriptableDataBlock:1`) |
 | Stacking | Pets are non-stackable, one per slot |
 
-Reading `skinIndex` is sandbox-safe:
+**A skin's address is its gradient map's address**, so for the game's own skins
+it is the same for every player and does not shift when the list changes, where
+an index was only a position in it. Old saves are converted on load through
+`PetSkinIndexToDataBlockMapping`, a resource that lists the addresses in the old
+index order and is marked as never to be changed
+(`Pug.ECS.Authoring:PetSkinIndexToDataBlockMapping:pets:1`): a world below version
+15 by `Pug.Other:ConvertPetSkinIndexesToAddressesSystem:OnUpdate:9`, a character
+file by
+`Pug.Other:InventoryAuxDataSystemExtensions:MigrateLegacyPetSkinToAddress:7`. A
+pet or an index the list does not contain, a modded pet for one, loses its skin
+there. A mod that stored indices itself can use the same resource
+(item-checklist does; checked on 1.3.1.3 against two characters' collections).
+
+**A missing skin means "not known", not "the first skin", although the game
+draws the first one.** Deserialising anything unreadable leaves an empty
+`currentSkin` (`Pug.ECS.Components:PetSkinSerializedCD:DeserializeFromJson:7`),
+and so does hatching from an empty pool. The case item-checklist ran into is
+another one: `TryGetExtraInventoryData` returns `false` on a client, because the
+skin data is an entity of its own and can arrive after the item. Code that turns
+either into index 0 ticks off a skin nobody owns, so wait instead of guessing.
+
+Reading the skin is sandbox-safe:
 `InventoryHandler.TryGetExtraInventoryData<PetSkinCD>(containedObject, out
 data)` (static; works for inventory and chest alike, since the aux data is
 world-global). For the currently summoned pet, go `PetOwnerCD.PetEntity` →
 `PetCD.inventoryAuxDataIndex` → the same lookup.
 
-**Trap for possession counting:** a stored pet sits in a `ContainedObjectsBuffer`
-and is found by an inventory scan, but a **summoned pet is a live entity outside
-that buffer** and will be missed — the classic "I own 8, it counts 7" symptom.
+**Trap for possession counting: a summoned pet is already in the inventory.** Its
+item stays in the pet slot of the player's `ContainedObjectsBuffer` while the pet is
+out; the game removes a pet whose slot no longer holds it
+(`Pug.Other:HandlePetSpawnAndDespawnJob:Execute(Entity, …):36`). An inventory scan
+therefore finds it, and counting the entity behind `PetOwnerCD.PetEntity` as well
+makes one pet two. This paragraph said the opposite until 2026-12-17, and
+item-checklist had that bug.
 
 Pets also carry generic `Level` and `Value` defaults (in game, Level 7 / Value 6
 for every pet); those numbers are meaningless for pets and should not be
