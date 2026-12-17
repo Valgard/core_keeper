@@ -245,7 +245,7 @@ provenance ("every mod in this family points it at a child GameObject named
 `root`", `docs/ck/ui-framework.md:278-279`), by extent of measurement ("measured
 across four built bundles", `docs/ck/steam-workshop.md:216`), by extent of
 verification ("this is verified for the equipment/durability case",
-`docs/ck/database-and-baking.md:977`).
+`docs/ck/database-and-baking.md:1008`).
 
 ## Mark the evidence class only where its absence misleads
 
@@ -317,7 +317,7 @@ statement stood, with the true fact spelled out immediately below it.
 > ("Not in multiplayer" is the wrong scope and stood here until 2026-08-24, and
 > "on a dedicated server" without a build until 2026-10-08, …)
 
-A dated aside (`CLAUDE.md:265-268`) folded into the paragraph it corrects, naming
+A dated aside (`CLAUDE.md:262-265`) folded into the paragraph it corrects, naming
 the wrong wording and the date it stopped holding. No instance of this shape
 exists inside `docs/ck/` itself.
 
@@ -376,7 +376,7 @@ round in a matching state takes it along.
   fine; one probe point changing two things is not.
 - **Measurement hygiene is the real cost.** A measurement counts only with the
   probe and its dependencies loaded. `DisableBurstForSystem*` registers a
-  *type* (`CLAUDE.md:268`), so any other mod un-Bursting the same system
+  *type* (`CLAUDE.md:265`), so any other mod un-Bursting the same system
   carries the probe silently and the result is worthless — and that
   registration check is only half of it. Check separately who else **patches
   the exact method** the probe measures: the registration is a type-level
@@ -436,10 +436,10 @@ This is documented experience, not a hypothetical. Both known errors were
 corrected in two documents each. `harmony-and-ecs.md` said `BurstDisabler`
 "does nothing in multiplayer" until 2026-08-24
 (`docs/ck/harmony-and-ecs.md:302-303`), and the same wrong scope sat in
-`CLAUDE.md`'s own bullet until the same day (`CLAUDE.md:265`); a
+`CLAUDE.md`'s own bullet until the same day (`CLAUDE.md:262`); a
 `SystemBase` precedent that never existed ran the other way, originating in
 `CLAUDE.md` and propagating into the chapter before both were corrected
-together (`CLAUDE.md:253-254`). Neither correction reached a third instance
+together (`CLAUDE.md:250-251`). Neither correction reached a third instance
 of the multiplayer claim: `docs/ck/index.md`'s own symptom table used the same
 wrong scope as its routing key, and kept it until a pass on 2026-09-01 went
 looking for it (`docs/ck/index.md:109`).
