@@ -1751,6 +1751,9 @@
       "}",
       "return list.ToArray();"
     ],
+    "Pug.Other:ModAPIReflection:GetValue:4": [
+      "if (!_checker.CheckType(memberInfo.DeclaringType))"
+    ],
     "Pug.Other:ModAPIReflection:GetValue:6": [
       "throw new InvalidOperationException(\"Not allowed to access \" + memberInfo.Name);"
     ],
@@ -1759,6 +1762,9 @@
     ],
     "Pug.Other:ModAPIReflection:Invoke:6": [
       "throw new InvalidOperationException(\"Not allowed to access \" + memberInfo.Name);"
+    ],
+    "Pug.Other:ModAPIReflection:SetValue:4": [
+      "if (!_checker.CheckType(memberInfo.DeclaringType))"
     ],
     "Pug.Other:ModAPIReflection:_checker:1": [
       "private InvokeChecker _checker = new InvokeChecker();"
@@ -3388,6 +3394,9 @@
     ],
     "Pug.Other:SaveManager:GetWorldId:1": [
       "public int GetWorldId()"
+    ],
+    "Pug.Other:SaveManager:Init:13": [
+      "DecodeJson(Manager.filesystemManager.Read(characterFiles[i]), characterData[i]);"
     ],
     "Pug.Other:SaveManager:Init:15": [
       "characterData[i].UpgradeIfOutdated();"
@@ -5092,9 +5101,6 @@
     "PugMod.Loader:HarmonyBootstrap:Patch(string, Assembly, \u2026):51": [
       "value.PatchAll(assembly);"
     ],
-    "PugMod.Loader:InvokeChecker:CheckType:1": [
-      "public bool CheckType(Type type)"
-    ],
     "PugMod.Loader:InvokeChecker:CheckType:10": [
       "UnityEngine.Debug.Log($\"Trying to patch disallowed type {type}\");"
     ],
@@ -5219,9 +5225,6 @@
     "PugMod.Loader:Loader:LoadDll:29": [
       "scriptAssembly = scriptDomain.LoadAssembly(text, mod.Metadata.skipSafetyChecks ? ScriptSecurityMode.EnsureLoad : ScriptSecurityMode.EnsureSecurity);"
     ],
-    "PugMod.Loader:Loader:LoadDll:4": [
-      "if (!mod.Metadata.accessesExtraAssemblies)"
-    ],
     "PugMod.Loader:Loader:LoadDll:4-8": [
       "if (!mod.Metadata.accessesExtraAssemblies)",
       "{",
@@ -5306,15 +5309,15 @@
     "PugMod.Loader:Loader:LoadScripts:61": [
       "ScriptAssembly scriptAssembly = scriptDomain.CompileAndLoadFiles(array, mod.Metadata.skipSafetyChecks ? ScriptSecurityMode.EnsureLoad : ScriptSecurityMode.UseSettings, list.ToArray());"
     ],
-    "PugMod.Loader:Loader:LoadScripts:68-75": [
-      "if (!scriptAssembly.CompileResult.Success)",
+    "PugMod.Loader:Loader:LoadScripts:62-66": [
+      "if (scriptAssembly == null || scriptAssembly.CompileResult == null)",
       "{",
-      "scriptAssembly.CompileResult.Errors.ToList().ForEach(delegate(CompilationError e)",
-      "{",
-      "UnityEngine.Debug.Log(e);",
-      "});",
+      "UnityEngine.Debug.LogError(\"failed to compile mod, got null\");",
       "SetError(mod, ref error, ModLoadError.CompileFailed);",
       "return false;"
+    ],
+    "PugMod.Loader:Loader:LoadScripts:77": [
+      "UnityEngine.Debug.Log($\"Successfully compiled {mod.Metadata.name} safetyCheck={!mod.Metadata.skipSafetyChecks}\");"
     ],
     "PugMod.Loader:Loader:LoadScripts:78": [
       "if (!JobsPatch.Patch(scriptAssembly.SystemAssembly))"
@@ -5522,6 +5525,9 @@
     "PugMod.Loader:SteamWorkshopLoader:InitAsync:37": [
       "bool flag2 = ModVersion.IsCompatible(Application.version, entry.Tags);"
     ],
+    "PugMod.Loader:SteamWorkshopLoader:InitAsync:56": [
+      "metadata.skipSafetyChecks = false;"
+    ],
     "PugMod.Loader:SteamWorkshopLoader:InitAsync:58": [
       "if (!Integration.Instance.AddMod(metadata, entry.Directory, (long)entry.Id.Value, flag2, ModSource.SteamWorkshop))"
     ],
@@ -5530,6 +5536,9 @@
     ],
     "PugMod.Platform:ModIOLoader:Init:32": [
       "bool flag2 = ModVersion.IsCompatible(Application.version, subscribedMod.modProfile.tags);"
+    ],
+    "PugMod.Platform:ModIOLoader:Init:51": [
+      "metadata.skipSafetyChecks = false;"
     ],
     "PugMod.Platform:ModIOLoader:Init:53": [
       "if (!Integration.Instance.AddMod(metadata, subscribedMod.directory, subscribedMod.modProfile.id, flag2, ModSource.ModIo, subscribedMod.enabled))"
@@ -5692,8 +5701,30 @@
     "RoslynCSharp.Compiler:RoslynCSharpCompiler:CompileFromSyntaxTree:27": [
       "Stream stream = (generateInMemory ? ((Stream)new MemoryStream()) : ((Stream)new FileStream(text, FileMode.OpenOrCreate, FileAccess.ReadWrite)));"
     ],
+    "RoslynCSharp.Compiler:RoslynCSharpCompiler:CompileFromSyntaxTree:9": [
+      "string assemblyName = Path.ChangeExtension(text2, null);"
+    ],
+    "RoslynCSharp:ScriptDomain:FindDeniedMemberReference:12-16": [
+      "string text = ((memberReference.Name.StartsWith(\"get_\") || memberReference.Name.StartsWith(\"set_\")) ? memberReference.Name.Substring(4) : memberReference.Name);",
+      "string text2 = memberReference.DeclaringType.FullName + \".\" + text;",
+      "if (denyEntries.Contains(text2, StringComparer.OrdinalIgnoreCase))",
+      "{",
+      "return text2;"
+    ],
     "RoslynCSharp:ScriptDomain:RegisterAssemblyImpl:15": [
       "RoslynCSharp.LogError(securityResult.GetAllText(reportAllOccurences: true));"
+    ],
+    "RoslynCSharp:ScriptDomain:RegisterAssemblyImpl:18-22": [
+      "RoslynCSharp.Log(securityResult.GetSummaryText());",
+      "string text = FindDeniedMemberReference(scriptAssembly, securityRestrictions);",
+      "if (text != null)",
+      "{",
+      "RoslynCSharp.LogError(\"Assembly '\" + scriptAssembly.FullName + \"' has failed code security verification. Illegal reference to disallowed member: \" + text);"
+    ],
+    "RoslynCSharp:ScriptDomain:RegisterAssemblyImpl:4-6": [
+      "if (securityMode == ScriptSecurityMode.UseSettings)",
+      "{",
+      "flag = RoslynCSharp.Settings.SecurityCheckCode;"
     ],
     "ScriptableData.Addressables:ScriptableDataAddressables:Init:6": [
       "ScriptableData.AddDataBlocksLoader(\"addressables\", new ScriptableDataAddressablesLoader(\"ScriptableDataBlock\"));"
@@ -5823,6 +5854,9 @@
     ],
     "Trivial.CodeSecurity:MethodChecker:SecurityCheckCode:15": [
       "if (methodDefinition.HasPInvokeInfo && !context.Validator.AllowPInvoke)"
+    ],
+    "Trivial.CodeSecurity:MethodChecker:SecurityCheckCodeInstruction:10": [
+      "typeReferenceChecker.SecurityCheckCode(context, (instruction.Operand as MethodReference).DeclaringType);"
     ],
     "Trivial.CodeSecurity:MethodReferenceChecker:SecurityCheckCode:3-7": [
       "SecurityCheckCodeMethodReturn(context, methodReference.ReturnType, methodReference);",

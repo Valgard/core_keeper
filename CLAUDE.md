@@ -196,40 +196,47 @@ reference editing is needed.
 ## Runtime constraints (apply to every mod's code)
 
 ### RoslynCSharp sandbox — no System.IO
-Mods ship `Scripts/*.cs` and are compiled at load time inside a **default-allow**
-sandbox with explicit deny lists — seven namespaces (`System.IO.*`,
-`System.Diagnostics.*`, `System.Net.*`, `System.Runtime.InteropServices.*`,
-`System.Reflection.*`, `RoslynCSharp.*`, `Pug.Platform.*`), sixteen types
-(`System.AppDomain` plus fifteen `HarmonyLib.*` including `AccessTools` and
-`Traverse`), seven assemblies and two members — the members listed but not
-enforced on their own — plus a P/Invoke ban. The complete list is data, not
-folklore: `Resources/Assets/Resources/RoslynCSharpSettings.asset` in the
-decompile; how the verifier actually applies it is `docs/ck/sandbox.md`. A
-violation fails the compile on first reference (`mod load error:
-CompileFailed`). None of it applies to a mod with `skipSafetyChecks: true`.
+Mods ship `Scripts/*.cs` and are compiled at load time inside a
+**default-allow** sandbox with explicit deny lists — on 1.3.1.3 ten namespaces
+(`System.IO.*`, `System.Diagnostics.*`, `System.Net.*`, `System.Reflection.*`,
+`UnityEngine.Networking.*` among them), nineteen types (`System.AppDomain`,
+fifteen `HarmonyLib.*` including `AccessTools` and `Traverse`, and the loader's
+own `PugMod.Loader` and `PugMod.Integration`), seven assemblies and eight
+members (`Type.GetType`, `Delegate.CreateDelegate`, `Application.Quit` among
+them) — plus a P/Invoke ban. **The lists grew between 1.3.0.6 and 1.3.1.3**, and
+1.3.1.3 has a second pass, absent on 1.3.0.6, that enforces the member list on
+its own — so code that passed on 1.3.0.6 can fail on 1.3.1.3 unchanged. The
+complete list is data, not folklore:
+`Resources/Assets/Resources/RoslynCSharpSettings.asset` in the decompile; how
+the verifier actually applies it, and what changed, is `docs/ck/sandbox.md`. A
+violation fails the compile (`mod load error: CompileFailed`). None of it
+applies to a mod that runs with `skipSafetyChecks: true` — and the manifest
+decides that only for a side-loaded mod: the mod.io and Steam Workshop loaders
+reset the flag unless the listing carries the `Script (Elevated Access)` tag.
 
 **This does not mean a mod cannot have a runtime config** — the sandbox
 inspects references in the mod's *own* assembly, so what a call into an
-already-loaded trusted assembly does internally costs nothing — only the types
-in that call's own signature count. Three ways out, in order of
-preference:
+already-loaded trusted assembly does internally costs nothing — only the type
+that declares the call and the types in its signature count. Three ways out, in
+order of preference:
 
-- **`API.ConfigFilesystem`** (`PugMod`) — the loader's own file API, and the
+- **`API.ConfigFilesystem`** (`PugMod`) — the mod API's own file access, and the
   right answer for anything a `config.json` would hold. `FileExists`, `Read` /
   `Write` (both `byte[]`), `CreateDirectory`, rooted at the `mods/` folder
   `…/LocalLow/Pugstorm/Core Keeper/<platform>/<user-id>/mods/` that every mod
   shares — your own files go under `<ModName>/` by convention, not by
   confinement — and initialised before any mod's `EarlyInit`. No dependency, sandbox-clean.
-  Used by `mod-settings-menu`'s `ConfigStore` — and by CoreLib, which is
-  itself a sandboxed source mod (`skipSafetyChecks: false`) with zero
-  `System.IO` references.
+  Used by `mod-settings-menu`'s `ConfigStore` — and by CoreLib, which has zero
+  `System.IO` references and passes the sandbox on a client (its 5.0.1 manifest
+  sets `skipSafetyChecks`, which mod.io resets without the Elevated tag).
 - **CoreLib's `ConfigFile`** — typed entries, defaults,
   `AcceptableValueRange`, a TOML-ish `.cfg` on disk. Same
   `API.ConfigFilesystem` underneath, at the cost of a hard CoreLib dependency.
 - **`skipSafetyChecks: true`** in the ModBuilderSettings `.asset` — disables
   the sandbox entirely and unlocks raw `System.IO`. A last resort for what the
-  first two cannot express; it also flips the derived mod.io `Access Type`
-  tag.
+  first two cannot express; it also flips the derived mod.io `Access Type` tag
+  to `Script (Elevated Access)`, which is what makes the mod.io loader honour the
+  flag at all.
 
 ### Burst-compiled systems are not Harmony-patchable
 A DOTS system whose `OnUpdate` is Burst-compiled cannot be intercepted by

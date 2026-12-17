@@ -626,7 +626,8 @@ itself. Only the assembly compiled from your `Scripts/` gets this pass — a shi
 Failures are logged and do **not** abort the load, so a mod whose patches never bound
 still reports as loaded. Two lines, two different causes: `mod <name>: patching failed`
 is the safety check rejecting the assembly, while `failed to patch mod <name>, got
-exception` — followed by the exception itself — is Harmony throwing
+exception` — followed by the exception itself — is something throwing while patching,
+usually Harmony, though the safety check runs inside the same `try`
 (`PugMod.Loader:Loader:HarmonyPatchAssembly:5-14`). On reload the loader undoes your
 patches (unless `disableHarmonyPatching` is set) as part of the same reset that calls
 `Shutdown`.

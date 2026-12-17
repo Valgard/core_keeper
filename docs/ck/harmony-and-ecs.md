@@ -772,12 +772,14 @@ a manual `new Harmony(...).Patch(...)` hits the next wall rather than a way
 round. The `[HarmonyPatch(typeof(X), nameof(X.Y))]` attribute form is fine,
 because that reflection runs inside trusted `0Harmony.dll`. Details in [sandbox rules](sandbox.md).
 
-Two ways round exist, and neither solves this problem. A mod built with
-`skipSafetyChecks: true` has no sandbox and can call `AccessTools` and `new
-Harmony` directly — `AutoTarget` does both — at the cost described in [sandbox rules](sandbox.md).
-And CoreLib, itself sandboxed, applies patch classes on demand through the
-loader's `API.ModLoader.ApplyHarmonyPatch` — which hands one `[HarmonyPatch]`
-class to the same sandbox-checked patcher the auto-discovery uses
+Two ways round exist, and neither solves this problem. A mod that runs with
+`skipSafetyChecks: true` — side-loaded, or listed with the `Script (Elevated
+Access)` tag, since the mod.io and Workshop loaders reset the flag otherwise —
+has no sandbox and can call `AccessTools` and `new Harmony` directly —
+`AutoTarget` does both — at the cost described in [sandbox rules](sandbox.md).
+And CoreLib, sandboxed when it comes from mod.io, applies patch classes on
+demand through the loader's `API.ModLoader.ApplyHarmonyPatch` — which hands one
+`[HarmonyPatch]` class to the same patcher the auto-discovery uses
 (`PugMod.Loader`'s `HarmonyPatchType`), so the target is still named by the
 attribute and a by-ref one still needs `argumentVariations`.
 
