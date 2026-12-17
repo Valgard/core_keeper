@@ -242,10 +242,9 @@ statement rather than overturning it — it was never more than it says.
 
 Three patterns already in the handbook, worth using deliberately: scope by
 provenance ("every mod in this family points it at a child GameObject named
-`root`", `docs/ck/ui-framework.md:278-279`), by extent of measurement ("measured
-across four built bundles", `docs/ck/steam-workshop.md:216`), by extent of
-verification ("this is verified for the equipment/durability case",
-`docs/ck/database-and-baking.md:1008`).
+`root`", [`ui-framework.md`, Route A](../../../docs/ck/ui-framework.md#route-a--corelibs-userinterfacemodule)), by extent of measurement ("measured across
+four built bundles", [`steam-workshop.md`, the SDK tab](../../../docs/ck/steam-workshop.md#what-the-sdk-tab-does)), by extent of
+verification ("this is verified for the equipment/durability case", [`database-and-baking.md`, the `amount` trap](../../../docs/ck/database-and-baking.md#trap-objectdatacdamount-is-not-a-stack-size-everywhere)).
 
 ## Mark the evidence class only where its absence misleads
 
@@ -311,13 +310,13 @@ convention yet, so treat either as available and neither as mandatory:
 
 > ### Correction: thinTiny does not render damage numbers
 
-A heading (`docs/ck/prefabs-and-rendering.md:750`) standing where the wrong
+A heading ([`prefabs-and-rendering.md`](../../../docs/ck/prefabs-and-rendering.md#correction-thintiny-does-not-render-damage-numbers)) standing where the wrong
 statement stood, with the true fact spelled out immediately below it.
 
 > ("Not in multiplayer" is the wrong scope and stood here until 2026-08-24, and
 > "on a dedicated server" without a build until 2026-10-08, …)
 
-A dated aside (`CLAUDE.md:269-272`) folded into the paragraph it corrects, naming
+A dated aside ([`CLAUDE.md`, the Burst section](../../../CLAUDE.md#burst-compiled-systems-are-not-harmony-patchable)) folded into the paragraph it corrects, naming
 the wrong wording and the date it stopped holding. No instance of this shape
 exists inside `docs/ck/` itself.
 
@@ -376,7 +375,7 @@ round in a matching state takes it along.
   fine; one probe point changing two things is not.
 - **Measurement hygiene is the real cost.** A measurement counts only with the
   probe and its dependencies loaded. `DisableBurstForSystem*` registers a
-  *type* (`CLAUDE.md:272`), so any other mod un-Bursting the same system
+  *type* ([`CLAUDE.md`, the Burst section](../../../CLAUDE.md#burst-compiled-systems-are-not-harmony-patchable)), so any other mod un-Bursting the same system
   carries the probe silently and the result is worthless — and that
   registration check is only half of it. Check separately who else **patches
   the exact method** the probe measures: the registration is a type-level
@@ -398,14 +397,11 @@ round in a matching state takes it along.
 - **The probe is throwaway.** It lives in a mod repository, is never published,
   and is removed afterwards.
 - **A dedicated server needs a connected player.** An idle one sits at
-  `timescale = 0` and never simulates (`docs/ck/harmony-and-ecs.md:600`; the
-  mechanism — `ECSManager` pausing on no connection rather than a heuristic —
-  is `docs/ck/multiplayer-and-server.md:1085-1086`), so a probe there logs
-  nothing.
-  To prove a patch is live server-side, log from the `[HarmonyPatch]` class's
-  static constructor (`docs/ck/harmony-and-ecs.md:587`,
-  `docs/ck/multiplayer-and-server.md:1009`) and read the log after a session
-  with a player connected.
+  `timescale = 0` and never simulates ([`harmony-and-ecs.md`](../../../docs/ck/harmony-and-ecs.md#proving-a-patch-is-live-on-the-server); the mechanism —
+  `ECSManager` pausing on no connection rather than a heuristic — is [`multiplayer-and-server.md`](../../../docs/ck/multiplayer-and-server.md#why-an-idle-server-stops-simulating--the-actual-condition)),
+  so a probe there logs nothing. To prove a patch is live server-side, log from
+  the `[HarmonyPatch]` class's static constructor ([`harmony-and-ecs.md`](../../../docs/ck/harmony-and-ecs.md#proving-a-patch-is-live-on-the-server), [`multiplayer-and-server.md`](../../../docs/ck/multiplayer-and-server.md#an-idle-server-never-simulates))
+  and read the log after a session with a player connected.
 
 ### Requesting the round
 
@@ -435,14 +431,15 @@ saying which one is right.
 This is documented experience, not a hypothetical. Both known errors were
 corrected in two documents each. `harmony-and-ecs.md` said `BurstDisabler`
 "does nothing in multiplayer" until 2026-08-24
-(`docs/ck/harmony-and-ecs.md:302-303`), and the same wrong scope sat in
-`CLAUDE.md`'s own bullet until the same day (`CLAUDE.md:269`); a
+([`harmony-and-ecs.md`, the dedicated-server trap](../../../docs/ck/harmony-and-ecs.md#the-dedicated-server-trap)), and the same wrong scope sat in
+`CLAUDE.md`'s own bullet until the same day ([`CLAUDE.md`, the Burst section](../../../CLAUDE.md#burst-compiled-systems-are-not-harmony-patchable)); a
 `SystemBase` precedent that never existed ran the other way, originating in
 `CLAUDE.md` and propagating into the chapter before both were corrected
-together (`CLAUDE.md:257-258`). Neither correction reached a third instance
-of the multiplayer claim: `docs/ck/index.md`'s own symptom table used the same
-wrong scope as its routing key, and kept it until a pass on 2026-09-01 went
-looking for it (`docs/ck/index.md:109`).
+together (same section, "There is no `SystemBase` precedent here"). Neither
+correction reached a third instance of the multiplayer claim:
+`docs/ck/index.md`'s own symptom table used the same wrong scope as its routing
+key, and kept it until a pass on 2026-09-01 went looking for it
+([`index.md`, start from the symptom](../../../docs/ck/index.md#start-from-the-symptom)).
 
 For every statement changed, find where the same thing is asserted:
 
@@ -498,7 +495,7 @@ commit without it makes the chapter's state unreadable a year later.
 
 Write it in the exact-version-string shape the handbook itself already asks
 for, and for the same reason — not the bare four-part game version
-(`docs/ck/reverse-engineering.md:85-89`, "record the build the checkout came
+([`reverse-engineering.md`](../../../docs/ck/reverse-engineering.md#record-the-build-the-checkout-came-from), "record the build the checkout came
 from"). The shape is a four-part build plus a short hash, as in
 `1.2.1.5-8be0` — deliberately an old one here, so it cannot be mistaken for
 the value to use. Read the live value from `game_version` in
