@@ -86,6 +86,11 @@ SDK_EXPECTS = [
 ]
 SDK_REQUIRES_FILE = "Resources/I2Languages.asset"  # missing -> importer throws
 
+# The Addressables catalog, which AssetRipper leaves out of its export. The
+# importer reads the assets' original GUIDs from it; without the file it logs one
+# error per folder and imports everything under AssetRipper's own GUIDs.
+ADDRESSABLES_CATALOG = "StreamingAssets/aa/catalog.bin"
+
 
 def game_dir() -> Path:
     """The installed game's directory: CK_GAME_DIR, or CK_BOTTLE_PATH/GAME_SUBPATH.
@@ -161,6 +166,18 @@ def wait_for_api(port: int, proc: subprocess.Popen, seconds: int = 60) -> None:
     raise RuntimeError(f"AssetRipper did not answer on port {port} within {seconds}s")
 
 
+def copy_catalog(data_dir: Path, export_dir: Path) -> None:
+    """Put the game's Addressables catalog where the importer looks for it.
+
+    Silent when the game has none: `verify_export` names the missing file.
+    """
+    src = data_dir / ADDRESSABLES_CATALOG
+    if src.is_file():
+        dst = export_dir / "ExportedProject" / "Assets" / ADDRESSABLES_CATALOG
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+
 def verify_export(export_dir: Path) -> tuple[list[str], list[str]]:
     """-> (blocking problems, warnings). The importer's own preconditions."""
     blocking, warnings = [], []
@@ -174,6 +191,10 @@ def verify_export(export_dir: Path) -> tuple[list[str], list[str]]:
     ):
         blocking.append(
             f"{SDK_REQUIRES_FILE} (+ .meta) fehlt — der Import bricht mit FileNotFoundException ab"
+        )
+    if not (assets / ADDRESSABLES_CATALOG).is_file():
+        blocking.append(
+            f"{ADDRESSABLES_CATALOG} fehlt — der SDK-Dialog lehnt den Ordner seit 1.3.1.0 ab"
         )
     for folder in SDK_EXPECTS:
         if not (assets / folder).is_dir():
@@ -292,6 +313,7 @@ def main() -> int:
         else:
             shutil.rmtree(scope_root, ignore_errors=True)
 
+    copy_catalog(data_dir, target)
     blocking, warnings = verify_export(target)
     print()
     for w in warnings:

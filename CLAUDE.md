@@ -107,14 +107,10 @@ Read it rather than reproducing it here; what follows is what this file adds.
   local change that only its author knew about. The match is exact, indentation
   included — an upstream rewrite stops the run rather than being forced into a
   shape nobody verified. The two it carries today:
-  - **The `shlwapi.dll` build failure.** The SDK's
-    `ScriptableDataEditorUtility.FilePathComparer` P/Invokes into Windows'
-    `shlwapi.dll` with no platform branch, and since CK 1.3 one call site in the
-    build path reaches it without a catch — so on macOS and Linux alike **every**
-    build fails once the SDK window's *Import Game Assets* has filled the project
-    with data blocks to sort. The patch restores the catch the other three call
-    sites have. Symptom, mechanism and why the error message points nowhere
-    useful: [`docs/build-environment.md`](docs/build-environment.md).
+  - **The asset import on macOS.** Since the SDK's 1.3.1.0 update its window
+    extracts the game assets with a bundled AssetRipper that has no macOS build,
+    and the button only reports that. The patch brings the folder panel back on
+    macOS; the folder comes from `utils/export_game_assets.py`. Details: [`docs/build-environment.md`](docs/build-environment.md#importing-the-game-assets-on-macos).
   - **The macOS Steamworks importer settings.** The SDK's two Steamworks DLLs are
     each restricted to one Editor platform and both are off for macOS, so a fresh
     clone does not compile at all. The patches move the Editor slot from the

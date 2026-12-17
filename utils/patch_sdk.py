@@ -5,44 +5,33 @@
 # (see `test_reindented_target_is_not_matched`).
 """Re-apply the local source patches this machine needs in the Pugstorm Mod SDK.
 
-The SDK ships one Windows-only P/Invoke in a code path every mod build runs
-through, so on macOS and Linux alike a build dies before it produces anything.
-This script puts the fix back after an SDK update has overwritten it.
+Two things in the SDK are written for another host than this one: the Steamworks
+importer settings, without which a fresh clone does not compile on macOS, and the
+"Update Game Assets" button, which refuses to run there. This script puts the
+local repairs back after an SDK update has overwritten them.
 
 It is the counterpart of `corekeeper-patch` one layer up: that one patches the
 *installed game's* DLLs after a game update, this one patches the *SDK clone's*
-sources after an SDK update. Same shape, same reason -- upstream ships something
-that only works on Windows, the repair is small and known, and the update path
-reverts it every time.
+sources after an SDK update. Same shape, same reason -- the repair is small and
+known, and the update path reverts it every time.
 
-## The patch, and why it is shaped this way
+## The asset import on macOS
 
-`ScriptableDataEditorUtility.FilePathComparer` is
+Until 1.3.0.5 the SDK window asked for a folder holding a finished AssetRipper
+export. Since "Update SDK for 1.3.1.0" it runs a bundled AssetRipper itself, ships
+that tool for Windows and Linux only, and throws on a macOS Editor before doing
+anything. The import behind it is unchanged and still takes a folder, so the patch
+brings the folder panel back for macOS and leaves the other two hosts alone. The
+export comes from `utils/export_game_assets.py`.
 
-    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
-    private static extern int StrCmpLogicalW(string psz1, string psz2);
+The panel's answer goes through the SDK's own `ValidateExport`, which the automatic
+path calls on its own output: the import skips a missing folder with a log line and
+then replaces the working asset package with the incomplete one. That method is
+private to `AssetRipperRunner`, hence the second, one-word patch.
 
-    public static int FilePathComparer(string a, string b) => StrCmpLogicalW(a, b);
-
-with no platform branch and no managed fallback, so it throws
-`DllNotFoundException` anywhere that is not Windows. `GetCachedDataBlocks` sorts
-every ScriptableDataBlock in the project through that comparer -- and `List.Sort`
-only invokes a comparer from two elements up, which is why the defect slept for
-so long: with no game assets imported there is nothing to sort. Import them and
-the project holds ~13k data blocks, after which the sort, and the exception, are
-unavoidable.
-
-Three call sites reach it and Unity catches the exception at all of them --
-`ScriptableDataEditorLoader.Init` and twice inside `ModBuilder.BuildAssets`,
-where it lands in the log and the build carries on. CK 1.3 added a fourth,
-`ModBuilderCustomScenesProcessor`, reached through `ModBuilder.PreProcess`, and
-that one has no catch: the exception propagates and the build fails. So the
-patch does not try to fix the comparer (it lives in a compiled assembly); it
-makes the one unprotected call site behave like the three protected ones.
-
-The cost is the custom-scene processing step, which only does anything for a mod
-that ships its own scene -- and for such a mod on a non-Windows host the step was
-never reachable to begin with.
+A third patch lived here until 1.3.1.0: a catch around the custom-scene step, whose
+`shlwapi.dll` P/Invoke aborted every macOS and Linux build. Upstream rewrote that
+step in the same update and no longer makes the call.
 
 ## Usage
 
@@ -64,79 +53,54 @@ from pathlib import Path
 
 SDK_DIR_NAME = "CoreKeeperModSDK"
 
-CUSTOM_SCENES = "Packages/dev.pugstorm.mod/SDK/Editor/ModBuilderCustomScenesProcessor.cs"
+UPDATE_ASSETS = "Packages/dev.pugstorm.mod/SDK/Editor/ModSDKWindow/UpdateAssets.cs"
+ASSET_RIPPER_RUNNER = "Packages/dev.pugstorm.mod/SDK/Editor/AssetRipperRunner.cs"
 
 # The original block, verbatim from the SDK. Indentation is part of the match:
 # if upstream reformats the file, the patch must be re-derived, not guessed at.
-CUSTOM_SCENES_BEFORE = """\
-        foreach (var sceneDataBlock in ScriptableDataEditorUtility.GetCachedDataBlocks<CustomSceneDataBlock>())
-        {
-            if (!sceneDataBlock.sceneReference.IsAssigned())
-            {
-                continue;
-            }
-            string assetPath = AssetDatabase.GetAssetPath(sceneDataBlock)?.Replace('\\\\', '/');
-            if (string.IsNullOrEmpty(assetPath))
-            {
-                continue;
-            }
-
-            bool isInsideMod = assetPath.Equals(normalizedModPath, StringComparison.OrdinalIgnoreCase)
-                || assetPath.StartsWith(normalizedModPath + "/", StringComparison.OrdinalIgnoreCase);
-
-            if (isInsideMod)
-            {
-                sceneDataBlocks.Add(sceneDataBlock);
-            }
-        }
+UPDATE_ASSETS_BEFORE = """\
+                    var gamePath = EditorPrefs.GetString(GAME_INSTALL_PATH_KEY, "");
+                    var exportPath = await AssetRipperRunner.ExportAssetsAsync(
+                        gamePath, ImporterSettings.Instance);
 """
 
-CUSTOM_SCENES_AFTER = """\
-        // LOCAL PATCH, not upstream -- re-apply after an SDK update.
-        //
-        // GetCachedDataBlocks sorts every ScriptableDataBlock in the project by file
-        // path, and that comparison goes through StrCmpLogicalW from Windows'
-        // shlwapi.dll, which does not exist on macOS or Linux. List.Sort only invokes
-        // a comparer from two elements up, so the call slept until game assets were
-        // imported; with the ~13k data blocks that import brings, the sort -- and the
-        // DllNotFoundException -- is unavoidable on every single build.
-        //
-        // The same exception is raised from ScriptableDataEditorLoader.Init and twice
-        // from ModBuilder.BuildAssets, where Unity catches and logs it. Only this call
-        // site, reached via ModBuilder.PreProcess, let it abort the build. Matching the
-        // others costs the custom-scene step, which a mod without its own scene does
-        // not use anyway.
-        try
-        {
-            foreach (var sceneDataBlock in ScriptableDataEditorUtility.GetCachedDataBlocks<CustomSceneDataBlock>())
-            {
-                if (!sceneDataBlock.sceneReference.IsAssigned())
-                {
-                    continue;
-                }
-                string assetPath = AssetDatabase.GetAssetPath(sceneDataBlock)?.Replace('\\\\', '/');
-                if (string.IsNullOrEmpty(assetPath))
-                {
-                    continue;
-                }
+UPDATE_ASSETS_AFTER = """\
+                    // LOCAL PATCH, not upstream -- re-apply after an SDK update.
+                    // The bundled AssetRipper has no macOS build, so there the window asks for a
+                    // finished export again, as it did up to 1.3.0.5.
+                    string exportPath;
 
-                bool isInsideMod = assetPath.Equals(normalizedModPath, StringComparison.OrdinalIgnoreCase)
-                    || assetPath.StartsWith(normalizedModPath + "/", StringComparison.OrdinalIgnoreCase);
+                    if (Application.platform == RuntimePlatform.OSXEditor)
+                    {
+                        exportPath = EditorUtility.OpenFolderPanel("Select AssetRipper export", "", "");
 
-                if (isInsideMod)
-                {
-                    sceneDataBlocks.Add(sceneDataBlock);
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            UnityEngine.Debug.LogException(e);
-            UnityEngine.Debug.LogWarning(
-                "[ModBuilderCustomScenesProcessor] Could not enumerate custom scene data blocks "
-                + "(see the exception above). Skipping custom-scene processing; the build continues.");
-            return;
-        }
+                        if (Path.GetFileName(exportPath) == "ExportedProject")
+                        {
+                            exportPath = Path.GetDirectoryName(exportPath);
+                        }
+
+                        if (string.IsNullOrEmpty(exportPath))
+                        {
+                            exportPath = null;
+                        }
+                        else
+                        {
+                            AssetRipperRunner.ValidateExport(exportPath, ImporterSettings.Instance);
+                        }
+                    }
+                    else
+                    {
+                        exportPath = await AssetRipperRunner.ExportAssetsAsync(
+                            EditorPrefs.GetString(GAME_INSTALL_PATH_KEY, ""), ImporterSettings.Instance);
+                    }
+"""
+
+VALIDATE_EXPORT_BEFORE = """\
+        private static void ValidateExport(string exportPath, ImporterSettings settings)
+"""
+
+VALIDATE_EXPORT_AFTER = """\
+        internal static void ValidateExport(string exportPath, ImporterSettings settings)
 """
 
 
@@ -237,11 +201,18 @@ class Patch:
 
 PATCHES = (
     Patch(
-        name="custom-scenes-processor",
-        relative_path=CUSTOM_SCENES,
-        before=CUSTOM_SCENES_BEFORE,
-        after=CUSTOM_SCENES_AFTER,
-        why="shlwapi.dll P/Invoke aborts every build on a non-Windows host",
+        name="update-assets-folder-panel",
+        relative_path=UPDATE_ASSETS,
+        before=UPDATE_ASSETS_BEFORE,
+        after=UPDATE_ASSETS_AFTER,
+        why="the SDK window cannot import game assets on a macOS Editor",
+    ),
+    Patch(
+        name="asset-ripper-validate-export",
+        relative_path=ASSET_RIPPER_RUNNER,
+        before=VALIDATE_EXPORT_BEFORE,
+        after=VALIDATE_EXPORT_AFTER,
+        why="the folder panel needs the SDK's own check of an export",
     ),
     Patch(
         name="steamworks-posix-platforms",

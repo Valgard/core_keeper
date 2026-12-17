@@ -54,45 +54,33 @@ Two cautions on the cleanup:
   both directories are recoverable from the Trash if something turns out to
   have been needed.
 
-## A build that fails on `shlwapi.dll` needs the SDK patch
+## Importing the game assets on macOS
 
-`✗ Build failed` with this in the log
+*Update Game Assets* in the SDK window answers on a macOS Editor with "Automatic
+asset extraction supports Windows and Linux editors" unless the local patch is in
+place. Since its 1.3.1.0 update the SDK runs a bundled AssetRipper for that step
+and ships it for those two hosts only; before, it asked for a folder holding a
+finished export. The import behind the button still takes such a folder, so
+`utils/patch_sdk.py` brings the folder panel back on macOS:
 
-    DllNotFoundException: shlwapi.dll
-      at ScriptableDataEditorUtility.StrCmpLogicalW(string,string)
-      at ScriptableDataEditorUtility.FilePathComparer(...)
+    uv run utils/patch_sdk.py apply
+    uv run utils/export_game_assets.py <target-dir>
 
-is not a defect in the mod. `FilePathComparer` is a P/Invoke into a Windows
-system DLL with no platform branch and no managed fallback, so it throws on
-macOS and Linux alike. `GetCachedDataBlocks` sorts every ScriptableDataBlock in
-the project through it — and `List.Sort` only invokes a comparer from two
-elements up, which is why nobody meets this until the SDK window's *Import Game
-Assets* has run: that puts some 13k data blocks into
-`Packages/dev.pugstorm.corekeeper.assets/`, after which the sort is unavoidable
-on every build.
+Then press *Update Game Assets* and choose `<target-dir>`. The import replaces the
+asset package in the project, and the assets get new GUIDs with it. An SDK update
+overwrites the patch, so apply it again afterwards.
 
-Three call sites reach it and Unity catches the exception at all three —
-`ScriptableDataEditorLoader.Init` and twice inside `ModBuilder.BuildAssets`,
-where it lands in the log and the build carries on. CK 1.3 added a fourth,
-`ModBuilderCustomScenesProcessor`, reached through `ModBuilder.PreProcess`, and
-that one has no catch.
+The export needs `StreamingAssets/aa/catalog.bin` from the game, which AssetRipper
+leaves out and the script adds. The import reads the assets' original GUIDs from
+it, and the SDK's own check refuses a folder without it.
 
-The repair is `utils/patch_sdk.py`, which makes that call site behave like the
-other three:
-
-    uv run utils/patch_sdk.py          # report what is applied
-    uv run utils/patch_sdk.py apply    # apply what is missing
-
-An SDK update overwrites it, so it has to be re-applied afterwards — the same
-standing chore `corekeeper-patch` is for the installed game's DLLs. A patched
-build logs the exception and a line naming the step it skipped, which is the
-custom-scene processing a mod without its own scene never used anyway.
-
-The message is what makes this hard to recognise. `Failed to compare two
-elements in the array` describes a sort, names neither Windows nor the DLL, and
-appears three times harmlessly before the run dies — so the log reads as if
-something went wrong repeatedly, when it went wrong once, in one place that had
-no catch.
+**`DllNotFoundException: shlwapi.dll` in a build log is harmless since the same
+update.** The SDK sorts data blocks through a Windows system DLL, and through
+1.3.0.5 one call in the build path was not caught, so every macOS and Linux build
+with imported game assets failed. Upstream rewrote that step; the exceptions still
+logged come from calls that are caught. With an older SDK the build needs a catch
+in `ModBuilderCustomScenesProcessor`, which the history of `utils/patch_sdk.py`
+has.
 
 ## A mod with DOTS systems must recompile on every build
 

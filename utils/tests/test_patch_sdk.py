@@ -14,8 +14,6 @@ one failure mode a patch script must not have.
 
 from __future__ import annotations
 
-# ruff: noqa: E501 -- the fixture below quotes Pugstorm's C# verbatim, and its
-# line length is theirs. See the same note in patch_sdk.py.
 import subprocess as sp
 from pathlib import Path
 
@@ -23,18 +21,17 @@ import patch_sdk
 import pytest
 
 ORIGINAL_FILE = f"""\
-#if PUG_MOD_SDK && USE_PUG_OTHER
-public class ModBuilderCustomScenesProcessor : IPugModBuilderProcessor
-{{
-    public void Execute(ModBuilderSettings settings, string installDirectory, List<string> assetPaths)
-    {{
-        var sceneDataBlocks = new List<CustomSceneDataBlock>();
-
-{patch_sdk.CUSTOM_SCENES_BEFORE}
-        var activeScene = EditorSceneManager.GetActiveScene();
-    }}
-}}
-#endif
+            private async void ExportAndUpdateAssets()
+            {{
+                try
+                {{
+{patch_sdk.UPDATE_ASSETS_BEFORE}
+                    if (exportPath != null)
+                    {{
+                        UpdateAssetsFromAssetRipper(exportPath);
+                    }}
+                }}
+            }}
 """
 
 
@@ -56,13 +53,13 @@ def stock_sdk(tmp_path: Path) -> Path:
 
 
 def make_sdk(tmp_path: Path, contents: str | None) -> Path:
-    """A stock SDK whose custom-scenes file is replaced by `contents`.
+    """A stock SDK whose UpdateAssets.cs is replaced by `contents`.
 
     `None` removes that file, which is how the missing-target case is built --
     the others stay in place so the run fails on the one absence the test means.
     """
     sdk = stock_sdk(tmp_path)
-    target = sdk / patch_sdk.CUSTOM_SCENES
+    target = sdk / patch_sdk.UPDATE_ASSETS
     if contents is None:
         target.unlink()
     else:
@@ -72,7 +69,7 @@ def make_sdk(tmp_path: Path, contents: str | None) -> Path:
 
 @pytest.fixture
 def patch() -> patch_sdk.Patch:
-    """The custom-scenes patch, which most of this suite is written against."""
+    """The folder-panel patch, which most of this suite is written against."""
     return patch_sdk.PATCHES[0]
 
 
@@ -83,7 +80,7 @@ def test_unpatched_source_is_applicable(tmp_path, patch):
 
 
 def test_apply_makes_it_applied(tmp_path, patch, monkeypatch):
-    """Applying puts the catch in and leaves the file in the 'applied' state."""
+    """Applying puts the folder panel in and leaves the file in the 'applied' state."""
     sdk = make_sdk(tmp_path, ORIGINAL_FILE)
     monkeypatch.setenv("SDK_PATH", str(sdk))
 
@@ -91,12 +88,12 @@ def test_apply_makes_it_applied(tmp_path, patch, monkeypatch):
     assert patch.state(sdk) == "applied"
 
     patched = (sdk / patch.relative_path).read_text(encoding="utf-8")
-    assert "catch (Exception e)" in patched
-    assert "the build continues" in patched
+    assert "EditorUtility.OpenFolderPanel" in patched
+    assert "RuntimePlatform.OSXEditor" in patched
 
 
 def test_apply_is_idempotent(tmp_path, patch, monkeypatch):
-    """A second run must not nest the try block or duplicate the comment."""
+    """A second run must not nest the branch or duplicate the comment."""
     sdk = make_sdk(tmp_path, ORIGINAL_FILE)
     monkeypatch.setenv("SDK_PATH", str(sdk))
 
@@ -107,7 +104,7 @@ def test_apply_is_idempotent(tmp_path, patch, monkeypatch):
 
     assert once == twice
     assert once.count("LOCAL PATCH") == 1
-    assert once.count("catch (Exception e)") == 1
+    assert once.count("OpenFolderPanel") == 1
 
 
 def test_analyse_reports_missing_without_writing(tmp_path, patch, monkeypatch):
@@ -132,8 +129,8 @@ def test_analyse_is_clean_once_applied(tmp_path, monkeypatch):
 def test_rewritten_target_stops_the_run(tmp_path, patch, monkeypatch):
     """Upstream reworked the method: refuse rather than force a guessed shape."""
     reworked = ORIGINAL_FILE.replace(
-        "foreach (var sceneDataBlock in ScriptableDataEditorUtility.GetCachedDataBlocks<CustomSceneDataBlock>())",
-        "foreach (var sceneDataBlock in ScriptableDataEditorUtility.GetSceneDataBlocks())",
+        "await AssetRipperRunner.ExportAssetsAsync(",
+        "await AssetRipperRunner.ExportAsync(",
     )
     sdk = make_sdk(tmp_path, reworked)
     monkeypatch.setenv("SDK_PATH", str(sdk))
@@ -145,7 +142,7 @@ def test_rewritten_target_stops_the_run(tmp_path, patch, monkeypatch):
 
 def test_reindented_target_is_not_matched(tmp_path, patch):
     """Indentation is part of the match -- a reformat must not pass as the original."""
-    reindented = ORIGINAL_FILE.replace("\n        foreach (", "\n\tforeach (")
+    reindented = ORIGINAL_FILE.replace("\n                    var gamePath", "\n\t\t\tvar gamePath")
     sdk = make_sdk(tmp_path, reindented)
     assert patch.state(sdk) == "target-changed"
 
@@ -274,18 +271,29 @@ def test_steamworks_patches_hand_macos_to_the_posix_build():
     assert "Exclude Editor: 1" in win64.after
 
 
-def test_patched_form_carries_the_real_loop_body(patch):
-    """The replacement must keep what the original did, not just wrap a stub.
+def test_the_folder_panel_leaves_the_other_hosts_alone(patch):
+    """Windows and Linux keep the SDK's own export, called with the same arguments.
 
-    Every statement of the original body has to survive into the patched form;
-    otherwise the patch would silently drop scene collection for the one case
-    where it does work (a Windows host, or a project with few data blocks).
+    The panel exists for the one host the bundled AssetRipper does not support;
+    a patch that replaced the call instead of branching around it would take a
+    working feature away from the other two.
     """
-    for statement in (
-        "sceneDataBlock.sceneReference.IsAssigned()",
-        "AssetDatabase.GetAssetPath(sceneDataBlock)",
-        "StringComparison.OrdinalIgnoreCase",
-        "sceneDataBlocks.Add(sceneDataBlock);",
+    for argument in (
+        'EditorPrefs.GetString(GAME_INSTALL_PATH_KEY, "")',
+        "ImporterSettings.Instance",
     ):
-        assert statement in patch.before, f"test fixture lost {statement!r}"
-        assert statement in patch.after, f"patched form drops {statement!r}"
+        assert argument in patch.before, f"test fixture lost {argument!r}"
+        assert argument in patch.after, f"patched form drops {argument!r}"
+    assert "await AssetRipperRunner.ExportAssetsAsync(" in patch.after
+
+
+def test_the_chosen_folder_is_validated_and_the_check_is_reachable(patch):
+    """The panel's folder must pass ValidateExport, which upstream keeps private.
+
+    The two patches only work together: without the second the Editor does not
+    compile, without the call an incomplete export replaces a working package.
+    """
+    reachable = next(p for p in patch_sdk.PATCHES if p.name == "asset-ripper-validate-export")
+
+    assert "AssetRipperRunner.ValidateExport(exportPath" in patch.after
+    assert "internal static void ValidateExport(" in reachable.after
