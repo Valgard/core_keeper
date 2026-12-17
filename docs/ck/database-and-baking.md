@@ -459,7 +459,8 @@ if (!lookup.TryGetValue("MyItem", out _))
 ```
 
 The cast passes the sandbox — `ModAPIAuthoring` is a public type in namespace
-`PugMod`, and CoreLib, itself a sandboxed source mod, does the same cast
+`PugMod`, and CoreLib, a source mod a mod.io client compiles inside the sandbox
+([persistence](persistence.md#1-apiconfigfilesystem--the-default-answer)), does the same cast
 (`LoadItemDictSystem.cs:LoadItemDictSystem:AddItemFriendlyNames:4`).
 **Measured:** Complete Tools seeds twelve items this way, each with an FNV-1a
 hash of its object name mapped into 50000–59999 and probed upward on a collision

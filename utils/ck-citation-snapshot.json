@@ -1063,6 +1063,9 @@
     "Pug.Other:FilesystemManager:Delete:12": [
       "fileExistsCache[file] = false;"
     ],
+    "Pug.Other:FilesystemManager:Write(File, byte[], int, \u2026):42": [
+      "writeQueue.Add(new WriteRequest"
+    ],
     "Pug.Other:FilesystemManager:WriteHandler:110-112": [
       "catch (Exception ex2)",
       "{",
@@ -1303,6 +1306,9 @@
     ],
     "Pug.Other:Manager:EarlyInit:50": [
       "API.ConfigFilesystem = new StandaloneFilesystem(text, \"mods\", _platformInterface);"
+    ],
+    "Pug.Other:Manager:EarlyInit:51": [
+      "API.ConfigFilesystem.Write(\"README.txt\", Encoding.UTF8.GetBytes(\"This directory is used for mod configuration files.\\n\\nMODS ARE NOT LOADED FROM HERE\"));"
     ],
     "Pug.Other:Manager:EarlyInit:63": [
       "API.Authoring = new ModAPIAuthoring();"
@@ -3353,6 +3359,9 @@
     "Pug.Other:RpcSerializer:Serialize:7": [
       "writer.WriteInt(ghostInstance.ghostId);"
     ],
+    "Pug.Other:SaveManager:ConvertCreativeCharacterToStandard:8": [
+      "WriteCharacter(characterId);"
+    ],
     "Pug.Other:SaveManager:DecodeJson:1-5": [
       "private static bool DecodeJson<T>(byte[] data, T characterData) where T : class",
       "{",
@@ -5219,6 +5228,9 @@
       "UnityEngine.Debug.LogWarning(\"Tried to load dll for \" + mod.Metadata.name + \", but accessesExtraAssemblies not set\");",
       "modLoadError = ModLoadError.InvalidAccess;",
       "return false;"
+    ],
+    "PugMod.Loader:Loader:LoadScripts:10": [
+      "if (mod.Metadata.accessesExtraAssemblies)"
     ],
     "PugMod.Loader:Loader:LoadScripts:10-25": [
       "if (mod.Metadata.accessesExtraAssemblies)",

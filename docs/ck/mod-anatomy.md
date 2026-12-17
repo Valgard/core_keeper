@@ -104,7 +104,7 @@ manifest field is edited in the `.asset`.
 
 **Trap: a hand-authored `ModManifest.json` in the repo is read by nothing.** It is not
 an input to the build (which regenerates the file wholesale), and it is not the schema
-the loader deserialises — keys like `name_id`, `version` or `modDependencies` are
+the loader deserialises — keys like `name_id` or `modDependencies` are
 silently ignored by `JsonUtility.FromJson<ModMetadata>`. A stale repo copy will look
 authoritative for months and change nothing. Delete it; edit the `.asset`.
 
@@ -114,6 +114,7 @@ authoritative for months and change nothing. Delete it; edit the `.asset`.
 |---|---|---|
 | `guid` | `string` | Per-mod identity for the loader (see below). Auto-generated when the asset is created. |
 | `name` | `string` | Internal identity. Drives the asmdef name, the client's `ModLoader` temp directory, and the string other mods depend on; the namespace follows it by convention only. |
+| `version` | `string` | Since 1.3.1: free text the author types into the SDK window's version box. Shipped in the manifest and readable at runtime; nothing in the game reads it, and it is often empty ([below](#a-mods-version-at-runtime)). |
 | `displayName` | `string` | Human-facing title. Used for the mod.io profile name (see [publishing](publishing.md)). |
 | `skipSafetyChecks` | `bool` | Disables the Roslyn sandbox — see [the load-time sandbox](sandbox.md). Honoured as written only for a side-loaded mod: the mod.io and Steam loaders force it off unless the listing carries the `Script (Elevated Access)` tag ([the tag table](troubleshooting.md)). |
 | `disableScripts` | `bool` | Skips the whole script step — compiling the sources, loading shipped DLLs, finding `IMod` handlers; the mod ships assets only. The platform loaders force it on for a listing tagged `Asset`. |
@@ -132,7 +133,7 @@ Without `accessesExtraAssemblies`, loading a shipped `.dll` fails with
 whole mod ends there with `InvalidAccess` — its scripts are not compiled either
 (`PugMod.Loader:Loader:LoadDll:4-8`).
 
-### There is no mod version at runtime
+### A mod's version at runtime
 
 That table is the whole of `ModMetadata`, and the runtime `LoadedMod` wrapper around it
 adds only `ModId`, `Handlers`, `Assets`, `AssetBundles` and `GetFile(string path)`. The
@@ -140,17 +141,27 @@ last reads any shipped file from the install directory — a prefix check of the
 path against that directory, then `File.ReadAllBytes`, both inside the trusted assembly,
 so it costs nothing against the sandbox. See [persistence](persistence.md#reading-a-file-your-mod-ships) for using it to read a shipped
 `Conf/` payload — what follows here is its other use, deriving a version proxy instead.
-**No version field exists anywhere in the loader's view of a mod.** A mod that wants to
-know which build of itself — or of another mod — is running has to derive it.
 
-The one derivable identifier is the **modfile ID**, and only for a mod installed through
-mod.io. mod.io installs a mod into a directory named `<modId>_<modfileId>`, and
-`API.ModLoader.GetDirectory(long modId)` (`PugMod.SDK.Runtime`) hands you that path as a
-`string`; a Steam Workshop mod lives in Steam's content directory and a side-loaded one in
-any directory under `StreamingAssets/Mods`, neither carrying a modfile ID — and a dedicated
-server has only the side-loader. Splitting a string needs no `System.IO`, so the
-derivation is [sandbox](sandbox.md)-legal. Whether a locally installed development build
-yields a parsable ID this way is **unverified**.
+**Since 1.3.1 the manifest has a `version` field, and nothing fills it for you.** It holds
+whatever the author typed into the SDK window's version box, reaches `ModManifest.json`
+through the build like every other field, and is readable at runtime as
+`LoadedMod.Metadata.version`; nothing in the client or server code reads it. A mod built
+before 1.3.1 has no such key, and one built since may carry it empty — measured on
+2026-12-17 across the 49 manifests in this machine's mod.io cache: 7 carry a value, 5 an
+empty string, 37 no key at all. ("No version field exists anywhere in the loader's view
+of a mod" stood here until 2026-12-17; it held through 1.3.0.6.) So a mod that wants to
+know which build of itself — or of another mod — is running can read the field where the
+author filled it in, and has to derive it everywhere else.
+
+The one identifier derivable without the author's help is the **modfile ID**, and only
+for a mod installed through mod.io. mod.io installs a mod into a directory named
+`<modId>_<modfileId>`, and `API.ModLoader.GetDirectory(long modId)`
+(`PugMod.SDK.Runtime`) hands you that path as a `string`; a Steam Workshop mod lives in
+Steam's content directory and a side-loaded one in any directory under
+`StreamingAssets/Mods`, neither carrying a modfile ID — and a dedicated server has only
+the side-loader. Splitting a string needs no `System.IO`, so the derivation is [sandbox](sandbox.md)
+-legal. Whether a locally installed development build yields a parsable ID this way is
+**unverified**.
 
 **Trap: the GUIDs in `files` are not a version hash.** They are per-asset GUIDs, and the
 list only changes when a file is added, removed or moved. A release that changes nothing but C#

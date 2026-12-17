@@ -133,10 +133,11 @@ A mod's `ModManifest.json` is **build-generated** from its ModBuilderSettings
 `displayName`, `requiredOn`, `dependencies`, …). The build writes the real
 manifest (with computed file GUIDs + AssetBundle entries) into the output dir;
 the loader reads *that* via `JsonUtility.FromJson<ModMetadata>`. A hand-authored
-repo `ModManifest.json` is the **wrong schema** (`name_id`/`version`/
-`modDependencies` keys are silently ignored on load) and is read by nothing —
-do **not** keep one. So edit manifest fields directly in the `.asset` YAML's
-`metadata:` block:
+repo `ModManifest.json` is the **wrong schema** (`name_id`/`modDependencies`
+keys are silently ignored on load) and is read by nothing — do **not** keep one.
+`version` is no longer on that list: since 1.3.1 `ModMetadata` has a `version`
+field of its own, filled from the SDK window, and the build ships it. So edit
+manifest fields directly in the `.asset` YAML's `metadata:` block:
 - The SDK mod-settings Editor UI is unreliable for `displayName` (cannot be set
   through the GUI) and `requiredOn` (choosing "Client and Server" writes `-1`
   / "Everything"). Set both directly in the `.asset` YAML.
