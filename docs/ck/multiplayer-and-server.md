@@ -852,9 +852,20 @@ queues its start request only once `isConnected` is set **and** it is in the
 game (`Pug.Other:NetworkClientStartSystem:OnUpdate:113-116`), and only the
 server's handling of that request adds `ConnectionAdminLevelCD`, so a
 rights-gated request sent on the first `isConnected` frame can reach a
-connection without it and be read as stage 0. Whether that window is wide enough
-to catch a real request is **unverified** — every probe request above was sent
-with the player already in the game, and each found the component.
+connection without it and be read as stage 0. On a joining client that window is
+long: the join menu opens character select on the same `isConnected`
+(`Pug.Other:RadicalJoinGameMenu:Update:9-18`), and the start request waits until
+the game scene has loaded. Measured with the hello the next version of Mod
+Settings Menu sends once `isConnected` is true: in every recorded join to a
+dedicated server — several on 1.3.0.6 in October 2026, one on 1.3.1.3, one
+client on the server's own machine — it reached a connection without the
+component. The hello needs no rights, so nothing was refused. Waiting until
+`Manager.main.player` exists keeps a request out of the window by the code: the
+server creates the player, or re-enables the one a rejoin finds, in the same
+handler that adds the component. A host calls `Connect` from the game scene
+(`Pug.Other:SceneHandler:Awake:46`), which makes its window far shorter; which
+side wins there is **unverified**, and so is whether anything a player can open
+during character select sends a rights-gated request.
 
 ### A mod-set mismatch reports a version error
 

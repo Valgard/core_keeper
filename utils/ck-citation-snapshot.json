@@ -3088,6 +3088,18 @@
     "Pug.Other:RadicalJoinGameMenu:Join:19": [
       "Manager.networking.Connect(connectionInfo, delegate(bool b)"
     ],
+    "Pug.Other:RadicalJoinGameMenu:Update:9-18": [
+      "else if (Manager.networking.isConnected)",
+      "{",
+      "_isConnecting = false;",
+      "if ((Manager.networking.serverWorldMode & WorldMode.Creative) != WorldMode.Normal)",
+      "{",
+      "Manager.menu.PushMenu(MenuType.CREATIVE_CHARACTER_CHOOSER);",
+      "}",
+      "else",
+      "{",
+      "Manager.menu.PushMenu(MenuType.CHARACTER_CHOOSER);"
+    ],
     "Pug.Other:RadicalMainMenuOption_OpenMods:Awake:10": [
       "Mods.OnModManagementEvent = (ModManagementEventDelegate)Delegate.Combine(Mods.OnModManagementEvent, new ModManagementEventDelegate(ModManagementEventCallback));"
     ],
@@ -3421,6 +3433,9 @@
     ],
     "Pug.Other:SceneHandler:Awake:38": [
       "Manager.ecs.StartEcs(startClient: true, Manager.saves.GetWorldId(), frameWorkloadTimer, delegate(bool result)"
+    ],
+    "Pug.Other:SceneHandler:Awake:46": [
+      "Manager.networking.Connect(default(ServerConnectionInfo), delegate(bool b)"
     ],
     "Pug.Other:SeederSlot:PlaceItem:1": [
       "private static void PlaceItem(ref NativeList<PlacementHandler.EntityAndInfoFromPlacement> entitiesToSeed, in EquipmentUpdateAspect equipmentUpdateAspect, EquipmentUpdateSharedData equipmentUpdateSharedData, LookupEquipmentUpdateData equipmentUpdateLookupData)"
