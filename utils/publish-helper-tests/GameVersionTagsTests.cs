@@ -7,9 +7,10 @@
 // without a word.
 //
 // The tag and build lists are excerpts of the real ones (mod.io's taxonomy and
-// ck-game-versions.json as of the 1.3 update), because the cases that matter
-// are the real neighbourhoods: 1.3.0 with no .0 build behind it, and 1.1.2
-// with one.
+// ck-game-versions.json as of the 1.3.1 update), because the cases that matter
+// are the real neighbourhoods: 1.3.0 and 1.3.1 with no four-segment tag beside
+// them, and 1.1.2 with ten. That a build 1.3.1.0 shipped and a 1.3.0.0 did not
+// makes no difference.
 
 using CoreKeeperModUtils;
 
@@ -17,10 +18,12 @@ namespace PublishHelperTests;
 
 public class GameVersionTagsTests
 {
-    private static readonly string[] Tags = { "1.3.0", "1.2.1.5", "1.2.1.0", "1.1.2.10", "1.1.2.1", "1.1.2", "0.9.9.9.9", "0.9.9.9" };
+    private static readonly string[] Tags = { "1.3.1", "1.3.0", "1.2.1.5", "1.2.1.0", "1.1.2.10", "1.1.2.1", "1.1.2", "0.9.9.9.9", "0.9.9.9" };
 
     private static readonly HashSet<string> Shipped = new()
     {
+        "1.3.1.3",
+        "1.3.1.0",
         "1.3.0.2",
         "1.3.0.1",
         "1.2.1.5",
@@ -41,16 +44,35 @@ public class GameVersionTagsTests
     [Fact]
     public void A_build_without_a_tag_is_published_under_the_update_tag()
     {
-        // 1.3.0.0 never shipped, so 1.3.0 can only mean the update.
         Assert.Equal("1.3.0", GameVersionTags.Resolve("1.3.0.2", Tags, Shipped));
         Assert.Equal("1.3.0", GameVersionTags.Resolve("1.3.0.1", Tags, Shipped));
     }
 
     [Fact]
-    public void A_short_tag_that_names_a_shipped_build_stands_in_for_nothing()
+    public void An_update_tag_covers_its_hotfixes_even_when_its_zero_build_shipped()
     {
-        // 1.1.2 is build 1.1.2.0. A later hotfix without its own tag must fail
-        // loudly rather than be listed under a build it was not tested on.
+        // 1.3.1.0 is a real build, unlike 1.3.0.0. mod.io still tags the update
+        // once, so 1.3.1 stands for the hotfixes as well as for the .0 itself.
+        Assert.Equal("1.3.1", GameVersionTags.Resolve("1.3.1.3", Tags, Shipped));
+        Assert.Equal("1.3.1", GameVersionTags.Resolve("1.3.1.0", Tags, Shipped));
+    }
+
+    [Fact]
+    public void A_sibling_tag_ends_the_stand_in()
+    {
+        // Once mod.io tags one build of an update by itself, the short tag no
+        // longer says "any of them": an untagged sibling must fail loudly.
+        var tags = new List<string>(Tags) { "1.3.1.2" };
+
+        Assert.Null(GameVersionTags.Resolve("1.3.1.3", tags, Shipped));
+    }
+
+    [Fact]
+    public void A_short_tag_beside_tagged_builds_stands_in_for_nothing()
+    {
+        // 1.1.2 sits beside 1.1.2.1 and 1.1.2.10, so it is build 1.1.2.0. A
+        // later hotfix without its own tag must fail loudly rather than be
+        // listed under a build it was not tested on.
         var shipped = new HashSet<string>(Shipped) { "1.1.2.11" };
 
         Assert.Null(GameVersionTags.Resolve("1.1.2.11", Tags, shipped));

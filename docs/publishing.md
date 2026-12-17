@@ -634,25 +634,27 @@ deleted. Tags outside these four groups are never touched.
   entry is deleted, and the message names the tag it found. Otherwise the
   listing would quietly advertise one version fewer than the mod supports.
 
-- **A build without a tag of its own can be published under a stand-in.** The
-  1.3 update got a single tag, `1.3.0`, while the builds that shipped are
-  four-part ones from `1.3.0.1` on. A shorter tag stands in for a
-  build when it is a whole-segment prefix of it and the build *it* spells,
-  padded to four segments, never shipped: `1.3.0.0` never did, so `1.3.0` can
-  only mean the update, and every 1.3.0.x build is published under it. `1.1.2`
-  is the opposite case — it sits beside `1.1.2.1` … `1.1.2.10` and names build
-  `1.1.2.0`, so a later untagged 1.1.2 hotfix fails validation rather than being
-  listed under a build it was never tested on. Only builds in
-  `ck-game-versions.json` get a stand-in, which keeps a typo such as `1.3.0.20`
-  a failure, and that list is also what the rule is decided on — without
-  `CK_KNOWN_GAME_VERSIONS` no build gets one. An exact tag always wins, so once
-  mod.io adds `1.3.0.2` the next publish moves the mod onto it and drops `1.3.0`
-  as surplus, unless `1.3.0.1` still needs it. `utils/refresh_game_versions.py`
-  applies the same rule and reports such a tag as a stand-in, not as a missing
-  build `1.3.0.0`. The rule is `GameVersionTags` at the end of
-  `CLIPublishHelper.cs`, tested by `utils/publish-helper-tests`. It needs the
-  live taxonomy, so when `GetTagCategories` fails the builds go out as they are,
-  mod.io drops those it has no tag for, and the warning names them.
+- **A build without a tag of its own can be published under a stand-in.** since
+  1.3 an update gets a single tag, `1.3.0` and `1.3.1` so far, while the builds
+  that ship are four-part ones. A shorter tag stands in for a build when it is a
+  whole-segment prefix of it and mod.io tags no build of that update by itself:
+  there is no `1.3.1.x` tag, so `1.3.1` means the update, and every 1.3.1.x
+  build is published under it. `1.1.2` is the opposite case — it sits beside
+  `1.1.2.1` … `1.1.2.10` and names build `1.1.2.0`, so a later untagged 1.1.2
+  hotfix fails validation rather than being listed under a build it was never
+  tested on. Until 1.3.1 the rule asked instead whether the `.0` build had
+  shipped; 1.3.1.0 did, which would have left its hotfixes without a tag. Only
+  builds in `ck-game-versions.json` get a stand-in, which keeps a typo such as
+  `1.3.0.20` a failure, and that list is also what the rule is decided on —
+  without `CK_KNOWN_GAME_VERSIONS` no build gets one. An exact tag always wins,
+  and it ends the stand-in: once mod.io adds `1.3.1.2`, the other 1.3.1.x builds
+  fail validation until they have tags too or `CK_MODIO_VERSION_UNLISTED` names
+  them. `utils/refresh_game_versions.py` reports a short tag whose `.0` build is
+  in neither feed as a stand-in, not as a missing build `1.3.0.0`. The rule is
+  `GameVersionTags` at the end of `CLIPublishHelper.cs`, tested by
+  `utils/publish-helper-tests`. It needs the live taxonomy, so when
+  `GetTagCategories` fails the builds go out as they are, mod.io drops those it
+  has no tag for, and the warning names them.
 
 - **Group membership comes from the live API** (`GetTagCategories`), never a
   hardcoded value list.

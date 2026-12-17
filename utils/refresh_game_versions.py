@@ -15,10 +15,10 @@ Neither feed is complete on its own, in different ways:
   * mod.io's Game Version tags miss the builds named in
     CK_MODIO_VERSION_UNLISTED — the parent `.envrc.example` is where that list
     is kept, and the only place the numbers are written down — and start at
-    0.6.3.0, the build the Mod SDK shipped with. They also miss every 1.3.0.x
-    build, for a third reason: the update got one tag, 1.3.0, which names no
-    build and stands in for all of them. Such a tag is
-    listed separately, not as a missing build 1.3.0.0.
+    0.6.3.0, the build the Mod SDK shipped with. They also miss the builds
+    since 1.3, for a third reason: an update gets one tag, which stands in for
+    all of its builds. One that names no build (1.3.0) is listed separately,
+    not as a missing build 1.3.0.0.
 
 Usage:
     python3 utils/refresh_game_versions.py
@@ -105,9 +105,10 @@ def compare(known, steam, modio, duplicates=None):
     # feed, while builds it prefixes are in the file, stands in for them: the
     # 1.3 update got one tag, 1.3.0, and no build 1.3.0.0 ever shipped. Read as
     # a build it would be reported missing forever and invite adding one that
-    # never existed. The core of the rule CLIPublishHelper's GameVersionTags
-    # publishes by (prefix of a listed build, padded build never shipped), plus
-    # the Steam feed as a second witness that 1.3.0.0 is not a real build.
+    # never existed. Narrower than the rule CLIPublishHelper's GameVersionTags
+    # publishes by, on purpose: 1.3.1 stands in for 1.3.1.x builds too, but
+    # 1.3.1.0 is a real one, so here that tag is the build and not a stand-in.
+    # The Steam feed is the witness that 1.3.0.0 is not.
     steam_builds = {norm(v) for v in steam}
     stand_ins = {
         norm(t)

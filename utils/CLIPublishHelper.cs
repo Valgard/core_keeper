@@ -1757,22 +1757,23 @@ namespace CoreKeeperModUtils
         // The mod.io Game Version tag for a shipped build: its own spelling
         // when the taxonomy has one, otherwise a stand-in, otherwise null.
         //
-        // The stand-in exists because mod.io does not tag every build. The 1.3
-        // update got a single tag, 1.3.0, while the builds that shipped are
-        // 1.3.0.1 and 1.3.0.2 — so without it no mod could be listed under 1.3.
+        // The stand-in exists because mod.io does not tag every build: since 1.3
+        // an update gets one tag — 1.3.0, 1.3.1 — and its hotfixes get none. The
+        // game compares three segments, so that tag is all a mod needs.
         //
-        // A shorter tag is a stand-in only when the build it spells, padded to
-        // four segments, never shipped. That is what tells 1.3.0 (1.3.0.0 was
-        // never released: the tag can only mean the update) from 1.1.2, which
-        // sits beside 1.1.2.1 … 1.1.2.10 and names build 1.1.2.0 — a
-        // hypothetical 1.1.2.11 must not be published as 1.1.2.0. It follows
-        // that the rule needs the list of shipped builds: with none, nothing
-        // gets a stand-in and a build without its own tag fails validation.
+        // A shorter tag is a stand-in only when mod.io tags no build of that
+        // update by itself. That is what tells 1.3.1 (no 1.3.1.x beside it: the
+        // tag means the update) from 1.1.2, which sits beside 1.1.2.1 … 1.1.2.10
+        // and names build 1.1.2.0 — a hypothetical 1.1.2.11 must not be
+        // published as 1.1.2.0. Whether the .0 build shipped decides nothing:
+        // 1.3.1.0 did and 1.3.0.0 did not.
         //
-        // Only a shipped build gets one, for the same reason — a typo such as
-        // 1.3.0.20 must fail, not land on 1.3.0. Whole segments only, and the
-        // longest stand-in wins. An exact tag always wins over a stand-in, so
-        // once mod.io adds 1.3.0.2 the sync moves the mod onto it by itself.
+        // Only a shipped build gets one, because a typo such as 1.3.0.20 must
+        // fail, not land on 1.3.0. Whole segments only, and the longest stand-in
+        // wins. An exact tag always wins over a stand-in, so once mod.io adds
+        // 1.3.1.2 the sync moves a mod that names that build onto it by itself;
+        // its untagged siblings then fail validation until mod.io tags them too
+        // or CK_MODIO_VERSION_UNLISTED names them.
         public static string Resolve(string build, ICollection<string> tags, ICollection<string> shipped)
         {
             if (tags.Contains(build))
@@ -1782,7 +1783,7 @@ namespace CoreKeeperModUtils
             string best = null;
             foreach (var tag in tags)
             {
-                if (!build.StartsWith(tag + ".", StringComparison.Ordinal) || shipped.Contains(Pad(tag)))
+                if (!build.StartsWith(tag + ".", StringComparison.Ordinal) || HasLongerTag(tag, tags))
                     continue;
                 if (best == null || tag.Length > best.Length)
                     best = tag;
@@ -1790,13 +1791,17 @@ namespace CoreKeeperModUtils
             return best;
         }
 
-        // ck-game-versions.json's canonical form: at least four segments.
-        private static string Pad(string version)
+        // Whether mod.io tags a build of four or more segments under this tag.
+        // Counted from four, so that a "1.4" beside "1.4.0" is not disqualified by
+        // it: those are two ways to name an update, not an update and a build.
+        private static bool HasLongerTag(string tag, ICollection<string> tags)
         {
-            var segments = version.Split('.').Length;
-            for (; segments < 4; segments++)
-                version += ".0";
-            return version;
+            foreach (var other in tags)
+            {
+                if (other.StartsWith(tag + ".", StringComparison.Ordinal) && other.Split('.').Length >= 4)
+                    return true;
+            }
+            return false;
         }
     }
 
