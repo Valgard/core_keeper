@@ -999,7 +999,7 @@ On a Wine/CrossOver host the server installation must be patched **separately**
 from the game — it is a different install directory with its own
 `CoreKeeperServer_Data/Managed`. Skipping it produced a very specific failure on
 a CrossOver host: the mods **load but never compile**, because Roslyn chases a
-missing satellite assembly, and the client then rejects the join as
+missing satellite assembly that ends the load pass, and the join then fails as
 `Error/BadProtocolVersion` — i.e. the mod-set symptom, one step removed from the
 real cause. Details in [platforms and hosts](platforms.md).
 

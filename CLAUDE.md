@@ -93,8 +93,8 @@ Read it rather than reproducing it here; what follows is what this file adds.
   itself — `corekeeper-patch analyze|apply "<…>/steamapps/common/Core Keeper"` —
   so the same invocation works for any build. Apply it to **each installation
   separately**: the Dedicated Server (`CoreKeeperServer_Data`) needs all six
-  patches too, and without Patch 2 its mods load but never compile, which the
-  client then rejects as `Error/BadProtocolVersion` ("Game version mismatch").
+  patches too, and without Patch 2 none of its mods compiled here, which the
+  joining client reports as `Error/BadProtocolVersion` ("Game version mismatch").
   Rationale + canonical commands in the `corekeeper-roslyn-locale-bug` memory.
 - **`utils/patch_sdk.py apply` after every SDK update** — the same standing
   chore one layer up, for the SDK clone's own sources rather than the installed

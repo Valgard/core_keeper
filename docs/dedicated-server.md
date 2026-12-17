@@ -204,7 +204,11 @@ cause of a mismatch.
 which is the path that runs the quit handlers and rewrites the world; the
 handbook explains why a POSIX signal loses the last minutes of play.
 
-One rough edge specific to this host: `Write failed: … .pugbackup
-(-2147024896)` for `ServerConfig.json`, `Admins.json` and `PlayerBans.json`
-persists even with every game-DLL patch applied. Those files themselves are
-written and the world is unaffected — only their backup copies fail.
+One rough edge specific to this host: `Write failed: … .pugbackup (-2147024896)`
+for `ServerConfig.json`, `Admins.json`, `PlayerBans.json` and world files
+persists even with every game-DLL patch applied. The game's own write gives up
+before writing anything; what puts the file on disk is the patch's fallback,
+which writes it in place and so never creates the backup whose absence keeps the
+failure coming. It does not always land — on 2026-12-17 `Admins.json` kept its
+morning timestamp through three such failures. The mechanism and the measurement
+are in [platforms and hosts](ck/platforms.md#what-wine-breaks-and-how-it-looks).

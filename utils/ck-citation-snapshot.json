@@ -120,6 +120,9 @@
       "_modLoaders.Add(new SideLoader());",
       "}"
     ],
+    "DedicatedServer/Pug.Other:Manager:EarlyInit:73": [
+      "_modLoaders.Add(new SideLoader());"
+    ],
     "DedicatedServer/Pug.Other:Manager:EarlyInit:73-76": [
       "_modLoaders.Add(new SideLoader());",
       "}",
@@ -1049,8 +1052,16 @@
     "Pug.Other:EvaluateConsumeResultJob:Execute(Entity, \u2026):14": [
       "PlayerController.IncreasePetXp(entity, xpIncrease, in petOwnerCD, in playerGhost, in containedObjectsBuffer, inventoryChangeBufferLookup, inventoryChangeResultBufferEntity);"
     ],
-    "Pug.Other:FilesystemManager:BackupFolder:14": [
-      "platformImpl.DeleteDirectory(text3);"
+    "Pug.Other:FilesystemManager:BackupFolder:14-19": [
+      "platformImpl.DeleteDirectory(text3);",
+      "}",
+      "if (platformImpl.DirectoryExists(text2))",
+      "{",
+      "platformImpl.CopyDirectory(text2, text3);",
+      "platformImpl.DeleteDirectory(text2);"
+    ],
+    "Pug.Other:FilesystemManager:Delete:12": [
+      "fileExistsCache[file] = false;"
     ],
     "Pug.Other:FilesystemManager:WriteHandler:110-112": [
       "catch (Exception ex2)",
@@ -1332,6 +1343,10 @@
     ],
     "Pug.Other:Manager:EarlyInit:92": [
       "Integration.Instance.Update();"
+    ],
+    "Pug.Other:Manager:InitializeManagers:116-117": [
+      "UnityEngine.Debug.LogErrorFormat(\"Init failed for {0}\", allManager2.name);",
+      "yield break;"
     ],
     "Pug.Other:Manager:networking:1": [
       "public static NetworkingManager networking => main._networkingManager;"
@@ -2663,6 +2678,9 @@
     "Pug.Other:PrefsManager:Init:53": [
       "Manager.filesystemManager.Backup();"
     ],
+    "Pug.Other:PrefsManager:Init:54": [
+      "data.applicationVersion = Application.version;"
+    ],
     "Pug.Other:ProcessCraftingJob:2": [
       "private struct ProcessCraftingJob : IJob"
     ],
@@ -3365,6 +3383,9 @@
     "Pug.Other:SaveManager:Init:15": [
       "characterData[i].UpgradeIfOutdated();"
     ],
+    "Pug.Other:SaveManager:RemoveWorld:13": [
+      "_ClearWorldInfo(id);"
+    ],
     "Pug.Other:SaveManager:SetCharacterId:1-9": [
       "public void SetCharacterId(int id)",
       "{",
@@ -3582,6 +3603,11 @@
     ],
     "Pug.Other:StandaloneFilesystem:StandaloneFilesystem(string, PlatformInterface):8": [
       "_persistentPath = _persistentPath + \"/\" + platformInterface.Name + \"/\" + platformInterface.GetAccountId();"
+    ],
+    "Pug.Other:StandaloneFilesystem:Write(string, string, \u2026):13-15": [
+      "if (File.Exists(text3))",
+      "{",
+      "File.Delete(text3);"
     ],
     "Pug.Other:StandaloneFilesystem:Write(string, string, \u2026):71": [
       "UnityEngine.Debug.LogError(\"Write failed: \" + ex3.Message + \" (\" + ex3.HResult + \")\");"
@@ -5178,6 +5204,9 @@
     "PugMod.Loader:Loader:LoadBundle:67": [
       "mod.LoadedAssets.AddRange(assetBundle.LoadAllAssets());"
     ],
+    "PugMod.Loader:Loader:LoadDll:19": [
+      "File.WriteAllBytes(text2, File.ReadAllBytes(text));"
+    ],
     "PugMod.Loader:Loader:LoadDll:29": [
       "scriptAssembly = scriptDomain.LoadAssembly(text, mod.Metadata.skipSafetyChecks ? ScriptSecurityMode.EnsureLoad : ScriptSecurityMode.EnsureSecurity);"
     ],
@@ -5259,6 +5288,9 @@
       "{",
       "list.AddRange(mod2.LoadedAssemblies);"
     ],
+    "PugMod.Loader:Loader:LoadScripts:58": [
+      "File.WriteAllText(fileInfo.FullName, list2[j], Encoding.UTF8);"
+    ],
     "PugMod.Loader:Loader:LoadScripts:61": [
       "ScriptAssembly scriptAssembly = scriptDomain.CompileAndLoadFiles(array, mod.Metadata.skipSafetyChecks ? ScriptSecurityMode.EnsureLoad : ScriptSecurityMode.UseSettings, list.ToArray());"
     ],
@@ -5277,6 +5309,12 @@
     ],
     "PugMod.Loader:Loader:LoadScripts:84": [
       "HarmonyPatchAssembly(mod, scriptAssembly, _harmony, _checker);"
+    ],
+    "PugMod.Loader:Loader:Reload:107-110": [
+      "_modHandlers.Add(loadedMod2);",
+      "try",
+      "{",
+      "loadedMod2.EarlyInit();"
     ],
     "PugMod.Loader:Loader:Reload:110": [
       "loadedMod2.EarlyInit();"
@@ -5848,6 +5886,13 @@
     "modio.UI:Mods:OnModManagementEvent:1": [
       "public static ModManagementEventDelegate OnModManagementEvent;"
     ],
+    "modio.UnityPlugin:DataStorage:MakeInstallationFromExtractionDirectory:8-9": [
+      "result = persistent.DeleteDirectory(text2);",
+      "if (result.Succeeded() && persistent.TryCreateParentDirectory(text2))"
+    ],
+    "modio.UnityPlugin:DataStorage:TryDeleteInstalledMod:4": [
+      "result = persistent.DeleteDirectory(directoryPath);"
+    ],
     "modio.UnityPlugin:ModCollectionManager:SyncUsersSubscriptions:8": [
       "Registry.existingUsers[user].subscribedMods.Clear();"
     ],
@@ -5862,6 +5907,12 @@
     ],
     "modio.UnityPlugin:SubscribedModStatus:1": [
       "public enum SubscribedModStatus"
+    ],
+    "modio.UnityPlugin:SystemIODataService:IPersistentDataService.Initialize:9": [
+      "if (!string.IsNullOrEmpty(text2))"
+    ],
+    "modio.UnityPlugin:SystemIOWrapper:DeleteDirectory:15": [
+      "Logger.Log(LogLevel.Verbose, \"IOException when attempting to delete directory.\\n.path=\" + path + \"\\n.Exception:\" + ex.Message);"
     ],
     "modio.UnityPlugin:UserModCollectionData:disabledMods:1": [
       "public HashSet<ModId> disabledMods = new HashSet<ModId>();"
