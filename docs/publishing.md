@@ -634,7 +634,7 @@ deleted. Tags outside these four groups are never touched.
   entry is deleted, and the message names the tag it found. Otherwise the
   listing would quietly advertise one version fewer than the mod supports.
 
-- **A build without a tag of its own can be published under a stand-in.** since
+- **A build without a tag of its own can be published under a stand-in.** Since
   1.3 an update gets a single tag, `1.3.0` and `1.3.1` so far, while the builds
   that ship are four-part ones. A shorter tag stands in for a build when it is a
   whole-segment prefix of it and mod.io tags no build of that update by itself:
@@ -645,16 +645,17 @@ deleted. Tags outside these four groups are never touched.
   tested on. Until 1.3.1 the rule asked instead whether the `.0` build had
   shipped; 1.3.1.0 did, which would have left its hotfixes without a tag. Only
   builds in `ck-game-versions.json` get a stand-in, which keeps a typo such as
-  `1.3.0.20` a failure, and that list is also what the rule is decided on —
-  without `CK_KNOWN_GAME_VERSIONS` no build gets one. An exact tag always wins,
-  and it ends the stand-in: once mod.io adds `1.3.1.2`, the other 1.3.1.x builds
-  fail validation until they have tags too or `CK_MODIO_VERSION_UNLISTED` names
-  them. `utils/refresh_game_versions.py` reports a short tag whose `.0` build is
-  in neither feed as a stand-in, not as a missing build `1.3.0.0`. The rule is
-  `GameVersionTags` at the end of `CLIPublishHelper.cs`, tested by
-  `utils/publish-helper-tests`. It needs the live taxonomy, so when
-  `GetTagCategories` fails the builds go out as they are, mod.io drops those it
-  has no tag for, and the warning names them.
+  `1.3.0.20` a failure; without `CK_KNOWN_GAME_VERSIONS` no build gets one. An
+  exact tag always wins, and it ends the stand-in: once mod.io adds `1.3.1.2`,
+  the other 1.3.1.x builds fail validation. Then add the tagged build to
+  `CK_GAME_VERSION` as well, after checking the mods on it. Naming the others in
+  `CK_MODIO_VERSION_UNLISTED` alone would remove the mod's only 1.3.1 tag, and
+  the game refuses a mod that has none. `utils/refresh_game_versions.py` reports
+  a short tag whose `.0` build is in neither the file nor Steam's feed as a
+  stand-in, not as a missing build `1.3.0.0`. The rule is `GameVersionTags` at
+  the end of `CLIPublishHelper.cs`, tested by `utils/publish-helper-tests`. It
+  needs the live taxonomy, so when `GetTagCategories` fails the builds go out as
+  they are, mod.io drops those it has no tag for, and the warning names them.
 
 - **Group membership comes from the live API** (`GetTagCategories`), never a
   hardcoded value list.
@@ -708,8 +709,8 @@ subscription of the same mod active. The loader deduplicates by name — only on
 copy ever runs ([`docs/ck/publishing.md`](ck/publishing.md#never-run-a-dev-build-and-a-subscription-of-the-same-mod)) — so the hazard is not double-patching but
 silently testing the wrong copy: fix something, relaunch, and the surviving copy
 may still be the other one. The log does say which one won, in the
-`Loading mod with ID <modId>` line rather than the `loaded mod <name>` line that
-lists both; a fake id (`9999xxx`) is recognisable there at a glance. The mod
+`Loading mod with ID <modId>` line rather than the `registered mod <name>` line
+that lists both; a fake id (`9999xxx`) is recognisable there at a glance. The mod
 author runs only the fake-ID dev install and does not subscribe to their own
 mod. To test the published build as an end user, run `utils/uninstall-macos.sh`
 first.

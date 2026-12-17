@@ -88,8 +88,8 @@ public class GameVersionTagsTests
     [Fact]
     public void Without_the_shipped_list_nothing_gets_a_stand_in()
     {
-        // The list is what the stand-in rule is decided on; guessing without it
-        // is exactly the silent mapping the rule exists to prevent.
+        // Only a listed build may get a stand-in; guessing without the list is
+        // exactly the silent mapping the rule exists to prevent.
         Assert.Null(GameVersionTags.Resolve("1.3.0.2", Tags, new HashSet<string>()));
         Assert.Null(GameVersionTags.Resolve("1.3.0.2", Tags, null));
         Assert.Equal("1.2.1.5", GameVersionTags.Resolve("1.2.1.5", Tags, null));
@@ -111,11 +111,13 @@ public class GameVersionTagsTests
     }
 
     [Fact]
-    public void The_longest_stand_in_wins()
+    public void A_tag_the_game_cannot_read_stands_in_for_nothing()
     {
-        var tags = new[] { "1.4", "1.4.0" };
+        // ModVersion.IsCompatible wants three segments, so a mod tagged only
+        // "1.4" would be refused by every build.
         var shipped = new HashSet<string> { "1.4.0.3" };
 
-        Assert.Equal("1.4.0", GameVersionTags.Resolve("1.4.0.3", tags, shipped));
+        Assert.Equal("1.4.0", GameVersionTags.Resolve("1.4.0.3", new[] { "1.4", "1.4.0" }, shipped));
+        Assert.Null(GameVersionTags.Resolve("1.4.0.3", new[] { "1.4" }, shipped));
     }
 }

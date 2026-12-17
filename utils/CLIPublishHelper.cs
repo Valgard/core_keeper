@@ -1771,9 +1771,10 @@ namespace CoreKeeperModUtils
         // Only a shipped build gets one, because a typo such as 1.3.0.20 must
         // fail, not land on 1.3.0. Whole segments only, and the longest stand-in
         // wins. An exact tag always wins over a stand-in, so once mod.io adds
-        // 1.3.1.2 the sync moves a mod that names that build onto it by itself;
-        // its untagged siblings then fail validation until mod.io tags them too
-        // or CK_MODIO_VERSION_UNLISTED names them.
+        // 1.3.1.2 the sync moves a mod that names that build onto it by itself.
+        // Its untagged siblings then fail validation. The way out is to name the
+        // tagged build in CK_GAME_VERSION too: CK_MODIO_VERSION_UNLISTED alone
+        // would drop the update's last tag, and the game refuses a mod without one.
         public static string Resolve(string build, ICollection<string> tags, ICollection<string> shipped)
         {
             if (tags.Contains(build))
@@ -1783,6 +1784,9 @@ namespace CoreKeeperModUtils
             string best = null;
             foreach (var tag in tags)
             {
+                // The game reads three segments of a tag and ignores a shorter one.
+                if (tag.Split('.').Length < 3)
+                    continue;
                 if (!build.StartsWith(tag + ".", StringComparison.Ordinal) || HasLongerTag(tag, tags))
                     continue;
                 if (best == null || tag.Length > best.Length)
@@ -1792,8 +1796,6 @@ namespace CoreKeeperModUtils
         }
 
         // Whether mod.io tags a build of four or more segments under this tag.
-        // Counted from four, so that a "1.4" beside "1.4.0" is not disqualified by
-        // it: those are two ways to name an update, not an update and a build.
         private static bool HasLongerTag(string tag, ICollection<string> tags)
         {
             foreach (var other in tags)
