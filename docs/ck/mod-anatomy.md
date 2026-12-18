@@ -638,25 +638,28 @@ patches (unless `disableHarmonyPatching` is set) as part of the same reset that 
 the whole assembly to `Harmony.PatchAll`
 (`PugMod.Loader:HarmonyBootstrap:Patch(string, Assembly, …):51`), which walks
 `assembly.GetTypes()` and calls `PatchClassProcessor.Patch()` on each type with nothing
-catching in between (`0Harmony:2148-2154`, `0Harmony:3999-4003`). A target that cannot
-be resolved makes `PatchWithAttributes` throw `ArgumentException: Undefined target
-method for patch method …` (`0Harmony:3242`), and `Patch()` catches it only to run
-`[HarmonyCleanup]` before rethrowing it wrapped as a `HarmonyException`
-(`0Harmony:3169-3174`, `0Harmony:3371`) — a cleanup method receives the exception by
-reference and could suppress it, but a class without one rethrows. The enumeration ends
-there: classes already processed stay patched, the rest are never reached — and
-`GetTypes()` guarantees no order, so *which* ones made it is not something the source
-tells you. The symptom is a half-patched game, not one missing feature.
+catching in between (`0Harmony:Harmony:PatchAll(Assembly):1-7`,
+`0Harmony:AccessTools:GetTypesFromAssembly:1-5`). A target that cannot be resolved makes
+`PatchWithAttributes` throw `ArgumentException: Undefined target method for patch method
+…` (`0Harmony:PatchClassProcessor:PatchWithAttributes:9`), and `Patch()` catches it only
+to run `[HarmonyCleanup]` before rethrowing it wrapped as a `HarmonyException`
+(`0Harmony:PatchClassProcessor:Patch:25-30`,
+`0Harmony:PatchClassProcessor:ReportException:32`) — a cleanup method receives the
+exception by reference and could suppress it, but a class without one rethrows. The
+enumeration ends there: classes already processed stay patched, the rest are never
+reached — and `GetTypes()` guarantees no order, so *which* ones made it is not something
+the source tells you. The symptom is a half-patched game, not one missing feature.
 
 **That is what makes a string-named target a bet on the whole mod.** A member named by
 string — private or, like `OnSpawn` above, protected — resolves to nothing after a rename
 in a game update, which is precisely the throw above.
 
 **`nameof` does not protect you either, when an override is dropped.**
-`[HarmonyPatch(typeof(X), nameof(X.Y))]` catches a renamed or removed member, because that
-fails to compile. It does not catch `X` ceasing to override a base method: `nameof(X.Y)`
-still compiles through the inherited member, but the attribute form resolves the target
-with `AccessTools.DeclaredMethod` (`0Harmony:1366`), which looks only at what `X` itself
+`[HarmonyPatch(typeof(X), nameof(X.Y))]` catches a renamed or removed member, because
+that fails to compile. It does not catch `X` ceasing to override a base method:
+`nameof(X.Y)` still compiles through the inherited member, but the attribute form
+resolves the target with `AccessTools.DeclaredMethod`
+(`0Harmony:PatchTools:GetOriginalMethod:15`), which looks only at what `X` itself
 declares. The 1.3 update did exactly this to `PlayerController.OnOccupied` — the Editor
 build stayed green, and every attribute patch on it without a `[HarmonyPrepare]` guard
 fails at load with the throw above. `caveling-divining-rod`'s did, observed at load;
@@ -664,10 +667,10 @@ fails at load with the throw above. `caveling-divining-rod`'s did, observed at l
 
 **The guard is a `[HarmonyPrepare]` that probes for the member and returns `false`**,
 skipping that one class cleanly: Harmony runs it before resolving any target
-(`0Harmony:3145-3157`), so a class that opts out never reaches the throw. The usual
-probe is unavailable in a sandboxed mod — `AccessTools.Method` and `System.Reflection`
-are both denied ([what is banned](sandbox.md#what-is-banned)) — but the SDK's checked lookup is legal:
-`GetMembersChecked()`, [as under resolving a private member](sandbox.md#reaching-a-private-member-resolving-it-is-only-half-the-job), filtered on
+(`0Harmony:PatchClassProcessor:Patch:1-13`), so a class that opts out never reaches the
+throw. The usual probe is unavailable in a sandboxed mod — `AccessTools.Method` and
+`System.Reflection` are both denied ([what is banned](sandbox.md#what-is-banned)) — but the SDK's checked lookup is
+legal: `GetMembersChecked()`, [as under resolving a private member](sandbox.md#reaching-a-private-member-resolving-it-is-only-half-the-job), filtered on
 `GetNameChecked()` **and** on `GetDeclaringTypeChecked() == typeof(X)`. The second test
 is not optional. `GetMembersChecked()` returns inherited members too
 (`PugMod.SDK.Runtime:ModAPIExtensions:GetMembersChecked:1-10`), and in exactly the case

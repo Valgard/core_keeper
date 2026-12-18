@@ -1,5 +1,98 @@
 {
   "citations": {
+    "0Harmony:AccessTools:GetTypesFromAssembly:1-5": [
+      "public static Type[] GetTypesFromAssembly(Assembly assembly)",
+      "{",
+      "try",
+      "{",
+      "return assembly.GetTypes();"
+    ],
+    "0Harmony:Harmony:PatchAll(Assembly):1-7": [
+      "public void PatchAll(Assembly assembly)",
+      "{",
+      "AccessTools.GetTypesFromAssembly(assembly).Do(delegate(Type type)",
+      "{",
+      "CreateClassProcessor(type).Patch();",
+      "});",
+      "}"
+    ],
+    "0Harmony:HarmonyManipulator:WritePrefixes:22-58": [
+      "foreach (PatchContext prefix in prefixes)",
+      "{",
+      "MethodInfo method = prefix.method;",
+      "ILEmitter.Label label2 = il.DeclareLabel();",
+      "il.MarkLabel(label2);",
+      "EmitCallParameter(method, allowFirsParamPassthrough: false, out var tmpObjectVar, out var tmpBoxVars);",
+      "il.Emit(Mono.Cecil.Cil.OpCodes.Call, method);",
+      "if (prefix.hasArgsArrayArg)",
+      "{",
+      "EmitAssignRefsFromArgsArray(variables[ArgsArrayVar]);",
+      "}",
+      "EmitResultUnbox(tmpObjectVar, value);",
+      "EmitArgUnbox(tmpBoxVars);",
+      "if (!AccessTools.IsVoid(method.ReturnType))",
+      "{",
+      "if (method.ReturnType != typeof(bool))",
+      "{",
+      "throw new InvalidHarmonyPatchArgumentException($\"Prefix patch {method.FullDescription()} has return type {method.ReturnType}, but only `bool` or `void` are permitted\", original, method);",
+      "}",
+      "if (flag)",
+      "{",
+      "il.Emit(Mono.Cecil.Cil.OpCodes.Ldloc, varDef);",
+      "il.Emit(Mono.Cecil.Cil.OpCodes.And);",
+      "il.Emit(Mono.Cecil.Cil.OpCodes.Stloc, varDef);",
+      "}",
+      "}",
+      "if (prefix.wrapTryCatch)",
+      "{",
+      "EmitTryCatchWrapper(method, label2);",
+      "}",
+      "}",
+      "if (!flag)",
+      "{",
+      "return false;",
+      "}",
+      "il.Emit(Mono.Cecil.Cil.OpCodes.Ldloc, varDef);",
+      "il.Emit(Mono.Cecil.Cil.OpCodes.Brfalse, label);"
+    ],
+    "0Harmony:ILManipulator:ApplyTranspilers:14": [
+      "enumerable = NormalizeInstructions(transpiler.Invoke(null, transpilerArguments) as IEnumerable<CodeInstruction>).ToList();"
+    ],
+    "0Harmony:PatchClassProcessor:Patch:1-13": [
+      "public List<MethodInfo> Patch()",
+      "{",
+      "if (containerAttributes == null)",
+      "{",
+      "return null;",
+      "}",
+      "Exception exception = null;",
+      "if (!RunMethod<HarmonyPrepare, bool>(defaultIfNotExisting: true, defaultIfFailing: false, null, Array.Empty<object>()))",
+      "{",
+      "RunMethod<HarmonyCleanup>(ref exception, Array.Empty<object>());",
+      "ReportException(exception, null);",
+      "return new List<MethodInfo>();",
+      "}"
+    ],
+    "0Harmony:PatchClassProcessor:Patch:25-30": [
+      "}",
+      "catch (Exception ex)",
+      "{",
+      "exception = ex;",
+      "}",
+      "RunMethod<HarmonyCleanup>(ref exception, new object[1] { exception });"
+    ],
+    "0Harmony:PatchClassProcessor:PatchWithAttributes:9": [
+      "throw new ArgumentException(\"Undefined target method for patch method \" + patchMethod.info.method.FullDescription());"
+    ],
+    "0Harmony:PatchClassProcessor:ReportException:32": [
+      "throw new HarmonyException(\"Patching exception in method \" + original.FullDescription(), exception);"
+    ],
+    "0Harmony:PatchInfoSerialization:PriorityComparer:10": [
+      "return index.CompareTo(value2);"
+    ],
+    "0Harmony:PatchTools:GetOriginalMethod:15": [
+      "return AccessTools.DeclaredMethod(attr.GetDeclaringType(), attr.methodName, attr.argumentTypes);"
+    ],
     "ChatMessageText.prefab:88": [
       "supportColorTags: 0"
     ],
