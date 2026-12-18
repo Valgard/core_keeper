@@ -444,6 +444,9 @@
     "LocalizationModule.cs:LocalizationModule:AddTerm_Internal:4": [
       "localizationSourceData.AddLanguage(translations.LocalizationName, translations.LocalizationCode);"
     ],
+    "PetCandyEntity.prefab:125": [
+      "xp: 50"
+    ],
     "Pug.Base:Constants:defaultSimulationTickRate:1": [
       "public const int defaultSimulationTickRate = 20;"
     ],

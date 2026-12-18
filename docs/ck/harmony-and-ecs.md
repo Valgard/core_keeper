@@ -1454,15 +1454,14 @@ delivers XP that a consumer-side patch neither sees nor scales.
 
 The session mixed player damage and pet candy, and the amount itself tells the
 two callers apart. The common `PetCandyEntity` is authored at `xp: 50` — in the
-1.3.1.3 assets (`Resources/Assets/GameObject/PetCandyEntity.prefab:125`) and in
-the 1.2.1.5 ones the session ran on, read from an archived extraction of that
-build; the rare and epic tiers carry 500 and 5000 in both — so candy produces
-that number by design. The damage caller would have needed a single player hit of 1000-1019
-after reduction to reach exactly 50 through `clamp(dmg / 20, 1, 250)`. How hard
-the player hit in that session was not recorded — the pet's own grants, about
-six raw XP each, describe the pet's hits, not the player's — so the case for
-candy rests on the exact match with its authored amount, not on a log line that
-named the caller.
+1.3.1.3 assets (`PetCandyEntity.prefab:125`) and in the 1.2.1.5 ones the session
+ran on, read from an archived extraction of that build; the rare and epic tiers
+carry 500 and 5000 in both — so candy produces that number by design. The damage
+caller would have needed a single player hit of 1000-1019 after reduction to
+reach exactly 50 through `clamp(dmg / 20, 1, 250)`. How hard the player hit in
+that session was not recorded — the pet's own grants, about six raw XP each,
+describe the pet's hits, not the player's — so the case for candy rests on the
+exact match with its authored amount, not on a log line that named the caller.
 
 **Neither of those two callers fires a plain prefix either, for the same reason
 a prefix on `PetHandlerSystem` needs `BurstDisabler`:** both run inside Burst.
