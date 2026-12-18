@@ -1010,7 +1010,9 @@ every colour of a *wild-caught* animal falls inside that set, so despite the
 name the list is the species' full palette, not a breeding-only subset. The call
 is sandbox-safe; it needs `PugProperties.dll` in the runtime asmdef's
 `precompiledReferences` and the namespace-qualified
-`Pug.Properties.ObjectPropertiesCD`. Other unexplored property-list hashes on
+`Pug.Properties.ObjectPropertiesCD`, and for the element type the assembly
+`BreedStateCD` ships in — `Pug.ECS.States.Components.dll` on 1.3.1.3,
+`Pug.ECS.Components.dll` on 1.3.0.6. Other unexplored property-list hashes on
 cattle: `396300893`, `1985931659`, `158600710`, `594131635`, `1126076739`.
 
 ### The cattle cage is consumed at two points

@@ -141,6 +141,9 @@
     "DedicatedServer/Pug.Other:Manager:EarlyInit:83": [
       "Integration.Instance.Update();"
     ],
+    "DedicatedServer/Pug.Other:Manager:InitializeGlobalManager:104": [
+      "_instance.gameObject.SetActive(value: true);"
+    ],
     "DedicatedServer/Pug.Other:ModManager:Update:8": [
       "Integration.Instance.Update();"
     ],
@@ -462,6 +465,9 @@
     "Pug.ECS.Authoring:ObjectAuthoring:ObjectAuthoringToObjectInfo:6": [
       "objectID = API.Authoring.GetObjectID(objectAuthoring.objectName);"
     ],
+    "Pug.ECS.Authoring:ObjectAuthoring:ObjectInfo:1": [
+      "public ObjectInfo ObjectInfo => ObjectAuthoringToObjectInfo(this);"
+    ],
     "Pug.ECS.Authoring:ObjectAuthoring:TryGetPreferredObjectIndex:9": [
       "objectIndex = (int)objectInfo.objectID;"
     ],
@@ -569,6 +575,9 @@
     "Pug.ECS.Components:WorldInfoCD:guestMode:1": [
       "[GhostField]"
     ],
+    "Pug.ECS.Conversion:AreaLevelConverter:Convert:3": [
+      "AddComponentData(new LevelCD"
+    ],
     "Pug.ECS.Conversion:DestructibleObjectConverter:1-11": [
       "public class DestructibleObjectConverter : SingleAuthoringComponentConverter<DestructibleObjectAuthoring>",
       "{",
@@ -600,17 +609,26 @@
     "Pug.ECS.Conversion:InventoryConverter:AddRecipe:5": [
       "ObjectID objectID = API.Authoring.GetObjectID(recipe.moddedObjectID);"
     ],
-    "Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:10": [
-      "if (craftingAuthoring.includeCraftedObjectsFromBuildings != null)"
+    "Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:21": [
+      "AddRecipe(canCraftObject2);"
     ],
     "Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:27": [
       "AddToBuffer(new IncludedCraftingBuildingsBuffer"
     ],
+    "Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:6": [
+      "foreach (CraftingAuthoring.CraftableObject canCraftObject in craftingAuthoring.canCraftObjects)"
+    ],
     "Pug.ECS.Conversion:LootTableConverter:Convert:5": [
       "List<LootTable> list = ((!Application.isPlaying) ? LootTableBank.GetTable().GetLootTables() : Manager.mod.LootTable);"
     ],
+    "Pug.ECS.Conversion:ObjectConverter:Convert:15": [
+      "variation = authoring.variation,"
+    ],
     "Pug.ECS.Conversion:ObjectConverter:Convert:5": [
       "Manager.mod.Authoring.ObjectIDLookup.TryAdd(authoring.objectName, (ObjectID)base.ObjectIndex);"
+    ],
+    "Pug.ECS.Conversion:ObjectConverter:Convert:7": [
+      "if (authoring.variation == 0 && authoring.GetComponent<CustomScenePrefabAuthoring>() == null)"
     ],
     "Pug.ECS.Conversion:ObjectConverter:Convert:9": [
       "base.PropertiesBuilder.SetPropertyString(base.ObjectIndex, \"name\", authoring.objectName);"
@@ -830,8 +848,13 @@
     "Pug.Other:CraftingBuilding:GetCraftingUISettings:5": [
       "return defaultUISettings;"
     ],
-    "Pug.Other:CraftingBuilding:OnSpawn:7": [
-      "if (EntityUtility.HasComponentData<IncludedCraftingBuildingsBuffer>(base.entity, base.world))"
+    "Pug.Other:CraftingBuilding:OnSpawn:19-20": [
+      "ObjectInfo objectInfo = PugDatabase.GetObjectInfo(item2.objectID);",
+      "if (objectInfo != null)"
+    ],
+    "Pug.Other:CraftingBuilding:OnSpawn:25-26": [
+      "startSlotIndex = num,",
+      "endSlotIndex = num + item2.amountOfCraftingOptions - 1"
     ],
     "Pug.Other:CraftingBuilding:buildingSpecificUISettings:2": [
       "public List<CraftingUISettingsOverride> buildingSpecificUISettings;"
@@ -882,6 +905,9 @@
     "Pug.Other:ECSManager:ConfigurePostConverters:6": [
       "conversionManager.AddPostConverter(new PugDatabasePostConverter());"
     ],
+    "Pug.Other:ECSManager:ConvertAuthoringData:22": [
+      "GameObject authoringPrefab = (world.IsServer() ? Manager.ecs.serverAuthoringPrefab : Manager.ecs.clientAuthoringPrefab);"
+    ],
     "Pug.Other:ECSManager:ConvertAuthoringDataRoutine:30": [
       "IEnumerator convertAuthoringData = ConvertAuthoringData(ClientWorld, frameWorkloadTimer);"
     ],
@@ -914,6 +940,9 @@
     ],
     "Pug.Other:ECSManager:Init:22": [
       "PugDatabase.UpdateEntityMonos(PugDatabase.BuildAuthoringListFromEntityDataBlocks());"
+    ],
+    "Pug.Other:ECSManager:Init:23": [
+      "ECSManager.BeforeInitialEntityConversion?.Invoke();"
     ],
     "Pug.Other:ECSManager:Init:24": [
       "conversionManager.EnqueueGameObjectHierarchy(Manager.ecs.serverAuthoringPrefab);"
@@ -1347,6 +1376,15 @@
     "Pug.Other:InventoryUtility:ConsumeEntityAt:2": [
       "public static bool ConsumeEntityAt(in InventoryHandlerShared inventoryHandlerShared, Entity inventory, int index, int amount, bool destroy, float3 position, int variationToInstatiate = -1, float3 direction = default(float3), ObjectID optionalTargetObjectID = ObjectID.None)"
     ],
+    "Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, \u2026):10": [
+      "if (entityObjectInfo.objectID == ObjectID.None || cantBeSoldLookup.HasComponent(primaryPrefabEntity) || entityObjectInfo.rarity == Rarity.Legendary)"
+    ],
+    "Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, \u2026):22": [
+      "num = GetCoinValue(databaseBankCD, upgradeCostsTableCD, cantBeSoldLookup, cookedFoodLookup, objectCategoryTagsLookup, levelLookup, new ObjectDataCD"
+    ],
+    "Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, \u2026):50": [
+      "int level = levelLookup[primaryPrefabEntity].level;"
+    ],
     "Pug.Other:InventoryUtility:GetRecipeInfo(PugDatabase.DatabaseBankCD, ObjectID, \u2026):3": [
       "if (PugDatabase.HasObject(objectId, databaseBankCD.databaseBankBlob))"
     ],
@@ -1437,6 +1475,15 @@
     ],
     "Pug.Other:Manager:EarlyInit:92": [
       "Integration.Instance.Update();"
+    ],
+    "Pug.Other:Manager:InitializeGlobalManager:108": [
+      "_instance.gameObject.SetActive(value: true);"
+    ],
+    "Pug.Other:Manager:InitializeGlobalManager:81": [
+      "globalObjectsResource.SetActive(value: false);"
+    ],
+    "Pug.Other:Manager:InitializeManagers:107": [
+      "flag3 = allManager2.Init();"
     ],
     "Pug.Other:Manager:InitializeManagers:116-117": [
       "UnityEngine.Debug.LogErrorFormat(\"Init failed for {0}\", allManager2.name);",
@@ -1922,6 +1969,9 @@
     "Pug.Other:ModManager:Update:8": [
       "Integration.Instance.Update();"
     ],
+    "Pug.Other:ModPostConverter:PostConvert:6": [
+      "Manager.mod.Authoring.ObjectTypeAdded(entity, authoring, base.EntityManager);"
+    ],
     "Pug.Other:ModSourceMenuOption:OnActivated:4": [
       "switch (_sourceType)"
     ],
@@ -2162,6 +2212,9 @@
     ],
     "Pug.Other:PaintToolSlot:PlaceItem:1": [
       "private static void PlaceItem(ref NativeList<PlacementHandler.EntityAndInfoFromPlacement> diggableEntityAndInfos, in EquipmentUpdateAspect equipmentUpdateAspect, EquipmentUpdateSharedData equipmentUpdateSharedData, LookupEquipmentUpdateData equipmentUpdateLookupData)"
+    ],
+    "Pug.Other:PaintToolSlot:PlaceItem:28": [
+      "equipmentUpdateLookupData.paintableObjectLookup.GetRefRW(diggableEntityAndInfo.entity).ValueRW.color = (PaintableColor)paintIndex;"
     ],
     "Pug.Other:PaintToolSlot:UpdateEquipment:1": [
       "public new static bool UpdateEquipment(bool interactHeld, bool secondInteractHeld, in ClientInput clientInput, in EquipmentUpdateAspect equipmentUpdateAspect, in EquipmentUpdateSharedData equipmentUpdateSharedData, in LookupEquipmentUpdateData equipmentUpdateLookupData, bool hasItemInMouse)"
@@ -3479,8 +3532,8 @@
       "{",
       "popUpText.OptionPressed(value: false);"
     ],
-    "Pug.Other:RecipeInfo:18": [
-      ""
+    "Pug.Other:RecipeInfo:requiredObjectsToCraft:1": [
+      "public List<CraftingObject> requiredObjectsToCraft => _objectInfo.requiredObjectsToCraft;"
     ],
     "Pug.Other:RecipesUI:ShowContainerUI:23": [
       "if (showEmptySlots || (recipeInfo.isValid && recipeInfo.objectID != ObjectID.None))"
@@ -3737,6 +3790,9 @@
     "Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:22": [
       "UnityEngine.Debug.LogError($\"Not enough SimpleCraftingUIs in SimpleCraftingUIContainer to show all recipes. Needed at least {amountOfWindowsShowing + 1}, but only have {simpleCraftingUIs.Count}.\", this);"
     ],
+    "Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:26": [
+      "simpleCraftingUIs[amountOfWindowsShowing].windowIndex = num4;"
+    ],
     "Pug.Other:SlotUIBase:GetHoverStats(ContainedObjectsBuffer, \u2026):1": [
       "public List<TextAndFormatFields> GetHoverStats(ContainedObjectsBuffer containedObject, bool previewReinforced, bool previewUpgraded)"
     ],
@@ -3777,6 +3833,10 @@
     ],
     "Pug.Other:StartGameRPCSystem_2FE3D5A9_LambdaJob_3_Job:OriginalLambdaBody:15": [
       "CharacterData characterDataFromSerialized = SaveManager.GetCharacterDataFromSerialized(characterDataEntry.data);"
+    ],
+    "Pug.Other:StatsRenderingUtility:RenderItemTitle:5-6": [
+      "int level = PugDatabase.GetComponent<LevelCD>(containedObject.objectID).level;",
+      "level = ((containedObject.variation > 0) ? containedObject.variation : level);"
     ],
     "Pug.Other:SteamPlatform:GetControllerTextInput:11-13": [
       "if (!SteamUtils.ShowGamepadTextInput(hidden ? GamepadTextInputMode.Password : GamepadTextInputMode.Normal, GamepadTextInputLineMode.SingleLine, description, maxChars, currentText))",
@@ -5158,6 +5218,9 @@
       "}",
       "}"
     ],
+    "PugConversion:ConversionManager:RunPostConverters:12": [
+      "postConverter.PostConvert(gameObject);"
+    ],
     "PugConversion:SingleAuthoringComponentConverter:1-11": [
       "public abstract class SingleAuthoringComponentConverter<T> : Converter where T : MonoBehaviour",
       "{",
@@ -5475,6 +5538,9 @@
     ],
     "PugMod.Loader:Loader:Reload:110": [
       "loadedMod2.EarlyInit();"
+    ],
+    "PugMod.Loader:Loader:Reload:114": [
+      "UnityEngine.Debug.LogException(exception2);"
     ],
     "PugMod.Loader:Loader:Reload:125": [
       "loadedMod3.ModObjectLoaded(loadedAsset);"
@@ -5927,6 +5993,9 @@
     "ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:34-35": [
       "value4.Add(dataBlock, value2.Count);",
       "value2.Add(dataBlock);"
+    ],
+    "ScriptableData:ScriptableData:GetDataBlocks:4": [
+      "TryGetDataBlocks(out IReadOnlyList<T> dataBlocks);"
     ],
     "ScriptableData:ScriptableData:Initialize:23-29": [
       "ScriptableDataBlock item = ResolveOverloadRecursive(item2, item2.address, s_dataBlockLookup, overloadedDataBlocks, rootAddress);",

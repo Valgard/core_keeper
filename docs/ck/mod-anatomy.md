@@ -529,13 +529,15 @@ further call is a no-op.
 `Init` is **not** part of the load pass. The loader calls it from its own `Update`,
 guarded by a per-handler "already initialised" flag, and then immediately calls `Update`
 — the `Init` loop covers every handler first (`PugMod.Loader:Loader:Update:3`,
-`PugMod.Loader:Loader:Update:4`), so at startup a mod's first `Update` sees what every other mod
-did in its `Init`. That is why `Init` is the earliest point with a live frame loop. It
-comes after the startup conversion and before the per-world ones (measured on 1.3.0.6,
-client and dedicated server — on the client an observation, not something the code
-enforces; on the server the code does, see below), so the managed `PugDatabase`
-catalogue and `API.Authoring.ObjectProperties` exist by then, and a world's converted
-database does not.
+`PugMod.Loader:Loader:Update:4`), so at startup a mod's first `Update` sees what every
+other mod did in its `Init`. That is why `Init` is the earliest point with a live frame
+loop. It comes after the startup conversion — which the code enforces on both sides,
+since the frame loop that calls it starts only once every manager has initialised
+([database and baking](database-and-baking.md#trap-a-config-value-the-bake-reads-must-be-bound-in-earlyinit)) — and before the per-world ones (measured on 1.3.0.6, client and
+dedicated server — on the client an observation, not something the code enforces; on the
+server the code does, see below), so the managed `PugDatabase` catalogue and
+`API.Authoring.ObjectProperties` exist by then, and a world's converted database does
+not.
 
 **On a dedicated server `Init` runs at a different point of ECS startup than on the
 client.** Since 1.3 the server's `StartEcs` calls the loader's `Update` itself, after

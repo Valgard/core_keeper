@@ -12,40 +12,63 @@ components and sprites.
 
 ## Changing a vanilla object's baked data
 
-**The authoring converters run twice: once at boot, and again per ECS world.**
-`ECSManager` finds every converter in the assembly, enqueues the whole
-`pugDatabase.prefabList`, and converts it immediately at startup; then
-`ECSManager.ConvertAuthoringData` reconverts the same prefab list per world,
-from `StartEcs`, for both the server and client worlds.
-`PugDatabasePostConverter` — the hook this chapter recommends below — is
+**The authoring converters run once at boot, and again for every ECS world a
+session creates.** At startup `ECSManager.Init` enqueues the server authoring
+prefab (`Pug.Other:ECSManager:Init:24`) and converts it immediately; its
+`PugDatabase` child enqueues the prefab of every `EntityAuthoringDataBlock`
+(`Pug.Other:PugDatabaseConverter:Convert:15`). Then `StartEcs` converts again
+for each world it creates — the server world, the client world, or both on a
+host — and `ECSManager.ConvertAuthoringData` picks the server or the client
+authoring prefab for it (`Pug.Other:ECSManager:ConvertAuthoringData:22`). The
+shipped managers point both fields at the same `MainAuthoringData` prefab
+(`ServerGlobalObjects.prefab` and `Global Objects (Main Manager).prefab` in the
+1.3.1.3 assets), so every conversion walks the same database. Through 1.2 the
+startup conversion enqueued `pugDatabase.prefabList` instead, which 1.3.1.3 no
+longer has. `PugDatabasePostConverter` — the hook this chapter recommends below — is
 registered into that same pipeline, and its post-converters run only after the
 converters have. What is actually immutable is the *result*: once a conversion
 builds it, the values you want to change (recipe ingredient amounts, craft
 time, sell value) live in a `BlobArray`, and each conversion rebuilds that
 blob fresh from the authoring `ObjectInfo` objects.
 
-Two supported hooks reach *conversion*: the SDK's `API.Authoring
-.OnObjectTypeAdded`, which hands you each entity as it is converted, and
-CoreLib's `[EntityModification]` / `[PrefabModification]` attributes, which
-dispatch through it. Both operate on the ECS components of an already-converted
-entity — which is the right level for adding or replacing a component, and the
-wrong one for the authoring values that get copied into the blob.
+Two supported hooks reach converted entities: the SDK's
+`API.Authoring.OnObjectTypeAdded`, which `ModPostConverter` raises for every
+converted object once the conversion queue has finished, handing over the entity
+and its authoring object (`Pug.Other:ModPostConverter:PostConvert:6`), and
+CoreLib's `[EntityModification]` attribute, which dispatches through it. Both are
+the right level for adding or replacing a component on the entity, and the wrong
+one for authoring values: every converter of that conversion has already run by
+the time the event fires, so an authoring value a converter reads — a station's
+craftable list, for one — reaches the next conversion at the earliest.
+CoreLib's `[PrefabModification]` is not a third route to the same place: it
+edits graphical prefabs from a prefix on `MemoryManager.Init`, outside the
+conversion, and in CoreLib 5.0.0 and 5.0.1 its dispatch returns early exactly
+when a handler matches, so no such handler runs (`EntityModule.cs`,
+`ApplyPrefabModifications`, in both modfiles).
 
 > **The example below is 1.2 code.** 1.3 removed `DatabaseConversionUtility`
 > and `ObjectInfo.prefabInfos`, so it no longer compiles: the loader reports
 > `CompileFailed` with `CS0103: The name 'DatabaseConversionUtility' does not
 > exist`. `PostConvert` itself now reads the prefabs from
 > `ScriptableData.GetDataBlocks<EntityAuthoringDataBlock>()` (`Pug.Other:PugDatabasePostConverter:PostConvert:10`),
-> so that is the list a 1.3 prefix would walk; `rebalance-key-crafting` and
-> `auto-rail-bridges` carry such prefixes, unreleased, and neither has been
-> seen running — **unverified**. The runtime station lookup further down has both forms.
+> so that is the list a 1.3 prefix walks. Three released mods in this workspace
+> carry such a prefix — `rebalance-key-crafting`, `auto-rail-bridges` and
+> `complete-tools` (`VanillaTweaks`); auto-rail-bridges' edit was seen taking
+> effect on 1.3.0.2 in a host session, complete-tools' on 1.3.0.6. All three edit
+> vanilla prefabs, which is the case the next paragraph's scope allows. The
+> runtime station lookup further down has both forms.
 
-For those — recipe ingredient amounts, craft time, sell value — the window
-where the data is still mutable is
-`PugDatabasePostConverter.PostConvert(GameObject authoring)` — the method that
-walks the authoring prefab list and copies each value into the blob. Harmony-
-**prefix** it, mutate the authoring `ObjectInfo` objects, and let the original
-run: the bake then copies your values.
+For those — recipe ingredient amounts, craft time, sell value — the last point
+before they are copied is `PugDatabasePostConverter.PostConvert(GameObject
+authoring)` — the method that walks the authoring prefab list and copies each
+value into the blob. Harmony-prefix it, mutate the authoring `ObjectInfo`
+objects, and let the original run: the bake then copies your values. **That
+holds for a prefab on `EntityMonoBehaviourData`, which stores its `ObjectInfo`**
+— every vanilla object. An `ObjectAuthoring` prefab, which is what a modded item
+is, builds a new `ObjectInfo` on every read
+(`Pug.ECS.Authoring:ObjectAuthoring:ObjectInfo:1`), so a prefix that mutates one
+changes a copy the bake never sees, and a `HashSet<ObjectInfo>` guard never
+matches it twice; edit that item's `InventoryItemAuthoring` fields instead.
 
 ```csharp
 [HarmonyPatch(typeof(PugDatabasePostConverter), nameof(PugDatabasePostConverter.PostConvert))]
@@ -92,16 +115,19 @@ Four things about this pattern are load-bearing:
   `blob.amount = objectInfo.requiredObjectsToCraft[j].amount`. Whatever you
   leave in the list is what ships into the blob — you are not fighting a
   transform.
-- **Idempotency is your problem.** `PostConvert` fires once per world
-  conversion, over `ObjectInfo` instances that persist across those
-  conversions. A `static HashSet<ObjectInfo>` (or an equivalent one-shot guard)
-  is mandatory; without it, a ×0.25 recipe scaler quarters the cost again on
-  every world load.
-- **None of these types needs a `using`.** `PugDatabaseAuthoring`,
-  `DatabaseConversionUtility` and `ObjectInfo` are in the global namespace;
-  `PrefabData` is a struct nested inside `DatabaseConversionUtility`, so spelled
-  out it is `DatabaseConversionUtility.PrefabData` — which is exactly what `var`
-  in the loop above saves you from writing.
+- **Idempotency is your problem.** A `PostConvert` prefix runs for every
+  converted object of every conversion
+  (`PugConversion:ConversionManager:RunPostConverters:12`); the bake is the one
+  call whose argument carries `PugDatabaseAuthoring`, which is why the example
+  returns early on the rest. That call comes once per conversion — at startup
+  and again per world — over the same stored `ObjectInfo` instances. A
+  `static HashSet<ObjectInfo>` (or an equivalent one-shot guard) is mandatory;
+  without it, a ×0.25 recipe scaler quarters the cost again on every world load.
+- **None of these types needs a `using`.** `PugDatabaseAuthoring` and
+  `ObjectInfo` are in the global namespace, and through 1.2 so was
+  `DatabaseConversionUtility`, with `PrefabData` a struct nested inside it — so
+  spelled out it was `DatabaseConversionUtility.PrefabData`, which is exactly
+  what `var` in the loop above saves you from writing.
 
 ### Trap: `CraftingObject` is ambiguous — use `var`
 
@@ -124,23 +150,30 @@ one — in a method signature, say, where `var` is not available — qualify it 
 full; that is what CK's own bake code does (`foreach
 (InventoryItemAuthoring.CraftingObject item in …)`,
 `Pug.ECS.Authoring:ObjectAuthoring:ObjectAuthoringToObjectInfo:45`), and CoreLib
-too. Reading the element into a `var` local, mutating it, and assigning back
-through the list indexer (as above) is the shape that works for both — and is
-not optional for the nested struct, where the local is a copy.
+too. Reading the element into a `var` local, mutating it, and assigning it back
+through the list indexer is the shape that works for both. The example above
+can skip the write-back only because `ObjectInfo.requiredObjectsToCraft` holds
+the class; for the nested struct the local is a copy, and the write-back is not
+optional.
 
 ### Trap: a config value the bake reads must be bound in `EarlyInit`
 
 There are two kinds of conversion, and `Init` falls between them. Measured on
 1.3.0.6 in a client log and a dedicated-server log of the same mod set, the order
-is identical on both sides:
+is identical on both sides, and on 1.3.1.3 the code forces the first three steps
+(below):
 
 1. `EarlyInit`, every mod.
 2. **The startup conversion**, in `ECSManager.Init`: it registers the
    post-converters (`Pug.Other:ECSManager:Init:21`), `PugDatabasePostConverter`
-   among them (`Pug.Other:ECSManager:ConfigurePostConverters:6`), and converts
-   the server authoring prefab once (`Pug.Other:ECSManager:Init:24`,
-   `Pug.Other:ECSManager:Init:25`). A `PostConvert` prefix fires here — its log
-   lines come before `PugDatabase initialized` and before any mod's `Init`.
+   among them (`Pug.Other:ECSManager:ConfigurePostConverters:6`), snapshots the
+   managed catalogue (`Pug.Other:ECSManager:Init:22`, [below](#seeding-an-item-hides-its-recipe-from-the-managed-catalogue)), raises the public
+   static event `ECSManager.BeforeInitialEntityConversion`
+   (`Pug.Other:ECSManager:Init:23`) — the last point a mod can act before the
+   startup bake — and converts the server authoring prefab once
+   (`Pug.Other:ECSManager:Init:24`, `Pug.Other:ECSManager:Init:25`). A
+   `PostConvert` prefix fires here — its log lines come before `PugDatabase
+   initialized` and before any mod's `Init`.
 3. `Init`, every mod, then `Update` — in the same loader call (below).
 4. **The per-world conversions**, from `ECSManager.StartEcs`: on a client when a
    world is entered, on a dedicated server when it starts its world. The server's
@@ -149,20 +182,32 @@ is identical on both sides:
    initialised there first. Through 1.2 a dedicated server ran `Init` *after*
    `StartEcs`; [Harmony and ECS](harmony-and-ecs.md#the-dedicated-server-trap) has that measurement.
 
-Only one link in this order is enforced by code: the dedicated server's `Init`
-before its world conversion. The rest is what the logs show. On the client in
-particular, `Init` runs from the first loader update after the mods have loaded,
-and nothing in the code ties that moment to the startup conversion, so treat
-steps 2 and 3 as observed rather than guaranteed. This section used to put the
-world conversions before `Init` as well, which no 1.3 log shows. What it
-concluded still holds, because `PostConvert` already runs in step 2: a value
+**Steps 1 to 3 are ordered by code, on both sides.** The mods are loaded and
+their `EarlyInit` called inside `Manager.EarlyInit`, an `AfterAssembliesLoaded`
+callback (`Pug.Other:Manager:EarlyInit:92`); the managers are set up later, from
+`Manager.PreLaunch` at `BeforeSceneLoad`, a later Unity load phase. A mod's
+`Init` is called only from the loader's update, whose per-frame caller is
+`ModManager.Update` (`Pug.Other:ModManager:Update:8`), and `ModManager` sits on
+the global objects, which are instantiated inactive
+(`Pug.Other:Manager:InitializeGlobalManager:81`) and activated only after every
+manager's `Init` has returned (`Pug.Other:Manager:InitializeManagers:107`,
+`Pug.Other:Manager:InitializeGlobalManager:108`) — `ECSManager.Init`, and with
+it the startup conversion, included. The dedicated server's `Manager` runs the
+same sequence (`DedicatedServer/Pug.Other:Manager:InitializeGlobalManager:104`),
+and its `StartEcs` adds the one link the client lacks: `Init` before its world
+conversion. On the client, step 3 before step 4 is the player's pace, not code:
+nothing but entering a world later puts the first `Update` ahead of it. (Until
+2026-12-18 this section named the server's `Init` before its world conversion as
+the only link the code enforces and called steps 2 and 3 observed only; the
+activation gate on the global objects had been missed.) So a value
 your prefix consumes *during* the conversion must be read and bound in
-`EarlyInit`.
+`EarlyInit` — or, from the code, in a handler for
+`BeforeInitialEntityConversion`, which runs later and still in time.
 
 Bound in `Init`, the startup bake has already run and copied the **hard-coded
 default** instead — and the idempotency guard that `PostConvert` needs anyway
 then freezes that default in place, so the world conversions copy it too.
-Restarting does not repair it: the ordering is the same every session, so a
+Restarting does not repair it: the code fixes this order for every session, so a
 one-line timing mistake becomes a permanent one.
 
 **At startup, the loader calls every mod's `Init` before any mod's `Update`.**
@@ -178,7 +223,7 @@ conversion that bakes the list. Measured in Complete Tools on 1.3.0.6, whose
 first `Update` found Caveling Divining Rod's Iron Workbench entry, written in
 that mod's `Init`, on client and dedicated server alike. A mod reloaded
 later would be the exception — its `Init` would come from a later loader update,
-after the others have long been updating — but nothing in 1.3.0.6 triggers a
+after the others have long been updating — but nothing in 1.3.1.3 triggers a
 reload after startup ([mod anatomy](mod-anatomy.md#the-imod-lifecycle)).
 
 `API.ConfigFilesystem` is initialised before any mod's `EarlyInit`, so reading
@@ -203,15 +248,16 @@ Harmony patch. The path is `InventoryUpdateSystem` → `ProcessCraftingJob` →
 at `Pug.Other:ProcessCraftingJob:Execute:32`).
 
 **The distinction that matters is which `BurstDisabler` call.**
-`DisableBurstForSystem<InventoryUpdateSystem>()` does not reach it — that takes
-the *system's* `OnUpdate` off Burst and leaves the job it schedules to run its
-own Burst-compiled form. A nested job needs `DisableBurstForSystemAndJobs<T>()`
+`DisableBurstForSystem<InventoryUpdateSystem>()` is not expected to reach it: it
+takes the *system's* `OnUpdate` off Burst and does not complete the job it
+schedules, and on `EquipmentUpdateSystem`, whose work sits in a nested job the
+same way, no patch inside that job fired with it. A nested job needs
+`DisableBurstForSystemAndJobs<T>()`
 (`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemAndJobs(bool):1`), which
-additionally completes the system's job dependency inside the un-Bursted window.
-That variant is verified to make patches fire on another `ISystem` whose work
-sits in a nested `[BurstCompile]` job, but whether it does the same for the
-craft path is **unverified** — see [Harmony and ECS](harmony-and-ecs.md) for how it works and what it
-costs.
+additionally completes the system's job dependency inside the un-Bursted window;
+on `EquipmentUpdateSystem` that made the patches fire ([Harmony and ECS](harmony-and-ecs.md#nested-jobs-need-the-andjobs-variant) has
+both measurements and how it works). Whether it does the same for the craft path
+is **unverified**.
 
 Bake time remains the seam this chapter recommends: one edit at conversion time,
 against a per-craft patch on a hot simulation path that has to be taken off Burst
@@ -222,19 +268,20 @@ to exist at all.
 **A new item needs no CoreLib.** It is a prefab authored in the Editor carrying
 `ObjectAuthoring` + `InventoryItemAuthoring`. Its own craft materials sit on
 `InventoryItemAuthoring.requiredObjectsToCraft`, a `List<CraftingObject>` whose
-elements are `{ objectName: string, amount: int }`. CoreLib is needed for UI,
-not for the item.
+elements are `{ objectName: string, amount: int }`.
 
 **Since 1.3 the prefab also needs an `EntityAuthoringDataBlock`, or the item is
-missing from the database.** `PugDatabasePostConverter` builds the database bank
-from `ScriptableData.GetDataBlocks<EntityAuthoringDataBlock>()` and nothing else
+missing from the database bank** — the ECS-side catalogue that crafting and the
+recipe slots read; it still reaches the managed `objectsByType` ([below](#seeding-an-item-hides-its-recipe-from-the-managed-catalogue)).
+`PugDatabasePostConverter` builds the database bank from
+`ScriptableData.GetDataBlocks<EntityAuthoringDataBlock>()` and nothing else
 (`Pug.Other:PugDatabasePostConverter:PostConvert:10`); through 1.2 the prefab
 list also took in the loader's `Manager.mod.ExtraAuthoring`, which is why a 1.2
 mod needed no block.
 
 What a missing block looks like was measured in `caveling-divining-rod` on
 1.3.0.2, with CoreLib's `EntityModule` loaded: the rod still resolved to an
-`ObjectID` — which path assigned it is not traced; any converted
+`ObjectID` — which path assigned it is **unverified**; any converted
 `ObjectAuthoring` prefab gets one, whether a block or another prefab pulled it
 into the conversion ([below](#where-a-modded-items-objectid-comes-from)) — so its Iron Workbench recipe resolved
 (`moddedObjectID` goes through `API.Authoring.GetObjectID`,
@@ -247,11 +294,12 @@ inside it stayed empty, because drawing one asks the bank
 `Pug.Other:InventoryUtility:GetRecipeInfo(PugDatabase.DatabaseBankCD, ObjectID, …):3`),
 and nothing could be crafted. No error was logged.
 
-**Most 1.3 item mods ship the block as an asset.** StoragePlus, ChestsGalore,
-DoubleChest, Extra Pouches and MoreScenes all carry `EntityAuthoringDataBlock`
-assets in their bundles; ChestsGalore's pre-1.3 build carried none. The
-alternative, which `caveling-divining-rod` uses and CoreLib uses for the
-workbenches it generates, is to create the block at runtime:
+**The third-party item mods examined here ship the block as an asset.**
+StoragePlus, ChestsGalore, DoubleChest, Extra Pouches and MoreScenes all carry
+`EntityAuthoringDataBlock` assets in their 1.3 bundles; ChestsGalore's pre-1.3
+build carried none. The alternative, which `caveling-divining-rod` and
+`complete-tools` use, is to create the block at runtime, at a fixed address —
+the three-argument form, public since 1.3.1 ([why that form](#scriptabledata-blocks-addresses-and-order)):
 
 ```csharp
 public void EarlyInit()
@@ -261,12 +309,19 @@ public void EarlyInit()
         .Select(go => go.GetComponent<ObjectAuthoring>())
         .First(a => a != null && a.objectName == "MyItem");
 
-    var block = API.DataBlocks.CreateRuntimeInstance<EntityAuthoringDataBlock>(mod.ModId);
+    // AddressFor: a DataBlockAddress derived from the mod's and the item's name.
+    var block = API.DataBlocks.CreateRuntimeInstance<EntityAuthoringDataBlock>(
+        mod.ModId, AddressFor("MyItem"), overloadExisting: false);
     block.prefab = authoring.gameObject;
     block.name = "MyItem";
     authoring.authoringRef = block;
 }
 ```
+
+The one-argument form, `CreateRuntimeInstance<T>(modId)`, gives the block a new
+address on every launch, which costs a modded item a stable `ObjectID` ([below](#where-a-modded-items-objectid-comes-from));
+CoreLib 5.0.1 creates its workbench blocks with the two-argument form, which
+1.3.1 leaves out of the runtime lists.
 
 - **It has to be `EarlyInit`.** Runtime blocks are refused once ScriptableData
   has started loading — the loader throws and says so
@@ -274,9 +329,11 @@ public void EarlyInit()
 - **Take the prefab from `LoadedMod.Assets`.** In `caveling-divining-rod`,
   `AssetBundle.LoadAsset<GameObject>("<prefab name>")` returned null in game
   for a prefab that `Assets` contained; why is **unverified**.
-- `First` throws when the prefab is missing, and the loader prints only the
-  first exception any mod throws from a lifecycle call, so a real mod should
-  test and log instead — as `caveling-divining-rod` does.
+- `First` throws when the prefab is missing, with a message that names no
+  prefab, so a real mod should test and log instead — as `caveling-divining-rod`
+  does. From `EarlyInit` the loader logs every exception
+  (`PugMod.Loader:Loader:Reload:114`); from `Init` and `Update` it prints only
+  the first exception any mod throws.
 - The authored asset is untried in this repository.
 
 **The two ways of naming an item in recipe data are asymmetric** — this is the
@@ -306,8 +363,8 @@ the counter value from the name, and no ID table is exchanged between processes
 — the IDs themselves cross the network all the time, in ghost snapshots and in
 the craft request below. The one reconciliation is at join time, and it covers
 a character's inventory only (see the saves paragraph below). Traced
-on build `1.3.0.5-cb48` and re-checked on `1.3.0.6-6e73`, client and dedicated
-server alike:
+on build `1.3.0.5-cb48` and re-checked on `1.3.0.6-6e73` and `1.3.1.3-35bc`,
+client and dedicated server alike:
 
 1. `API.Authoring.GetObjectID(name)` is a dictionary lookup and nothing else
    (`Pug.Other:ModAPIAuthoring:GetObjectID:7`); a name that is not in it returns
@@ -343,14 +400,14 @@ server alike:
    an ID with no block of its own. The loader's `RegisterAuthoringGameObject`
    (`Pug.Other:ModManager:EarlyInit:7`) only lists a prefab in `ExtraAuthoring`.
    Startup enqueues only the server authoring prefab
-   (`Pug.Other:ECSManager:Init:24`) and hands that list, after the conversion,
-   to `PugDatabase.UpdateEntityMonos` (`Pug.Other:ECSManager:Init:26`), which
-   reads the prefabs' `ObjectInfo` rather than converting them; no other use of
-   the list in the decompile enqueues it. That is the likeliest reading of the
-   blockless rod above, which resolved to an ID all the same; which reference
-   pulled it in is not traced.
-5. `API.DataBlocks.CreateRuntimeInstance<T>(modId)` — the call this chapter's
-   example uses, and CoreLib 5.0.0 used for its generated workbenches — gives
+   (`Pug.Other:ECSManager:Init:24`) and hands `ExtraAuthoring`, after the
+   conversion, to `PugDatabase.UpdateEntityMonos` (`Pug.Other:ECSManager:Init:26`),
+   which reads the prefabs' `ObjectInfo` rather than converting them; no other
+   use of the list in the decompile enqueues it. That is the likeliest reading of
+   the blockless rod above, which resolved to an ID all the same; which reference
+   pulled it in is **unverified**.
+5. `API.DataBlocks.CreateRuntimeInstance<T>(modId)` — the one-argument form,
+   which CoreLib 5.0.0 used for its generated workbenches — gives
    the block a fresh `Guid.NewGuid()`
    (`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long):3`,
    `ScriptableData:DataBlockAddress:NewAddress:3`), on every launch, the same
@@ -384,10 +441,11 @@ a different object, and the copy in the player's inventory showed as a different
 item after every server restart. The CoreLib side is reported upstream as [CoreLib issue #53](https://github.com/CoreKeeperMods/CoreLib/issues/53);
 CoreLib's generated workbenches used the no-address overload then
 (`EntityModule.cs`, line 280 in mod.io modfile 8237090). CoreLib 5.0.1 gives
-them a fixed address through the two-argument form, and 1.3.1 drops a block made
-that way when nothing sits at the address: its generated workbenches are missing
-there (reported for the root workbench in [CoreLib issue #57](https://github.com/CoreKeeperMods/CoreLib/issues/57)). Caveling Divining
-Rod has since moved to a fixed address and a pre-seeded ID (60001).
+them a fixed address through the two-argument form, and 1.3.1 leaves a block
+made that way out of every runtime list when nothing sits at the address: its
+generated workbenches are missing there (reported for the root workbench in [CoreLib issue #57](https://github.com/CoreKeeperMods/CoreLib/issues/57)).
+Caveling Divining Rod has since moved to a fixed address and a pre-seeded ID
+(60001).
 
 **Saves are the exception, and the strongest sign that the game treats these IDs
 as unstable.** Both save paths translate modded IDs back by name on load. A
@@ -423,8 +481,9 @@ that has to be the three-argument form, `CreateRuntimeInstance<T>(modId,
 address, overloadExisting: false)`**, which gives the block exactly that address
 (`PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long, DataBlockAddress, …):24`).
 The two-argument form used for the measurement above still compiles, but on
-1.3.1 the game drops a new block created with it ([why](#scriptabledata-blocks-addresses-and-order)). **Derive the address
-from the mod's and the item's name; never copy one.** It is no longer hashed
+1.3.1 the game leaves a new block created with it out of every runtime list
+([why](#scriptabledata-blocks-addresses-and-order)). **Derive the address from the mod's and the item's name; never copy
+one.** Unlike the two-argument form, the three-argument one does not hash it
 with the mod's GUID, so two blocks with the same address silently cost one of
 them. The IDs are only as stable as everything else that consumes the counter:
 another mod's random-address block still sorts among yours, and a mod installed
@@ -504,8 +563,11 @@ the `objectID` the lookup supplied
 `Pug.Other:PugDatabase:GetObjectInfo:1`). `ObjectProperties` is assigned once,
 after the startup conversion (`Pug.Other:ECSManager:Init:31`; dedicated server
 `DedicatedServer/Pug.Other:ECSManager:Init:31`), from the property lookup in
-which the converter wrote each object's `"name"` at the index it actually used
-(`Pug.ECS.Conversion:ObjectConverter:Convert:9`). Reading the name back at your
+which the converter wrote the `"name"` of each object at the index it actually
+used (`Pug.ECS.Conversion:ObjectConverter:Convert:9`) — for an object authored at
+variation 0 and without `CustomScenePrefabAuthoring` only
+(`Pug.ECS.Conversion:ObjectConverter:Convert:7`), so a seeded item authored at
+another variation has no name to read back. Reading the name back at your
 ID through `ObjectProperties.TryGetPropertyString` is evidence; reading the ID
 back through `GetObjectID` is an echo.
 
@@ -535,12 +597,13 @@ its recipe is complete. A seeded one is taken at the first pass, with
 `TryAdd`, the complete entry from the second pass is dropped. Crafting is
 unaffected, because the ECS side resolves the recipe during conversion. The
 managed recipe is not only a mods' concern: vanilla's own
-`CraftingHandler.RecipeInfo` exposes it (`Pug.Other:RecipeInfo:18`), and a
-processing station checks materials against it before sending a craft
-(`Pug.Other:ProcessResourcesCraftingUI:ActivateRecipeSlot:8`); that path was not
-tried with a seeded item. Measured in Complete Tools on 1.3.0.6: Item Browser
-threw a `NullReferenceException` in `ObjectUtility.GetValue` on opening its
-Items tab, and switching Complete Tools off made it go away.
+`CraftingHandler.RecipeInfo` exposes it
+(`Pug.Other:RecipeInfo:requiredObjectsToCraft:1`), and a processing station
+checks materials against it before sending the craft of a single-ingredient
+recipe (`Pug.Other:ProcessResourcesCraftingUI:ActivateRecipeSlot:8`); with a
+seeded item that path is **unverified**. Measured in Complete Tools on 1.3.0.6:
+Item Browser threw a `NullReferenceException` in `ObjectUtility.GetValue` on
+opening its Items tab, and switching Complete Tools off made it go away.
 
 **Seed the ingredient names as well.** A vanilla object's lookup name is its
 enum constant's name (`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:3`), so
@@ -549,6 +612,15 @@ write anyway; seeding those names in `EarlyInit`, before the conversion, gave
 Item Browser complete recipes again, with no exception, on the next launch. That
 covers vanilla ingredients only: an ingredient that is another mod's item is not
 in the enum and stays `None` unless that mod seeds it.
+
+**From the code, a later seeding point would avoid the problem altogether.**
+`ECSManager.BeforeInitialEntityConversion` fires after the snapshot and before
+the startup conversion (`Pug.Other:ECSManager:Init:22`,
+`Pug.Other:ECSManager:Init:23`, the same in the dedicated-server tree). An item
+seeded from a handler for it would still convert under its seed, since the
+preferred index is read when the queue reaches the prefab; it would be skipped
+by the snapshot as `None` and enter the catalogue at the `ExtraAuthoring` pass,
+with every ingredient resolved. Whether that holds in game is **unverified**.
 
 ### The recipe entry: `CraftingAuthoring.CraftableObject`
 
@@ -559,7 +631,9 @@ A station's craftable list is `CraftingAuthoring.canCraftObjects`, declared
 Beside `objectID`, `moddedObjectID`, `amount`, `entityAmountToConsume` and
 `craftingConsumesEntityAmount` — the `[ShowIf]` gate for `entityAmountToConsume`
 — the struct carries `allowCraftingNone`, `craftingTime`, `hasPrerequisites`
-and a nested `Prerequisites` struct.
+and a `prerequisites` field, shown only when `hasPrerequisites` is set, of type
+`CraftingAuthoring.Prerequisites` — a struct nested beside `CraftableObject`,
+not inside it.
 
 **`Prerequisites` gates a recipe on game progress.** It keys off the presence or
 absence of content bundles and off individual boss kills — fields such as
@@ -589,12 +663,14 @@ modded entry an `amount` of at least 1.
 
 ### Injecting a craftable into a vanilla station at runtime
 
-There is a runtime path that bypasses the bake entirely, and **CoreLib is not
+There is a runtime path that needs no Harmony patch, and **CoreLib is not
 involved in it**: find the station's authoring prefab, and mutate its authoring
-list. 1.3 removed `DatabaseConversionUtility` and `ObjectInfo.prefabInfos`, so
-the way to the prefab depends on the game version. (Extra Pouches reaches the
-same list through `API.Authoring.OnObjectTypeAdded` instead, which hands over
-each authoring object as it converts and is the same on 1.2 and 1.3.)
+list before the conversion that bakes it. 1.3 removed
+`DatabaseConversionUtility` and `ObjectInfo.prefabInfos`, so the way to the
+prefab depends on the game version. (Extra Pouches reaches the same list through
+`API.Authoring.OnObjectTypeAdded` instead, which is the same on 1.2 and 1.3; an
+edit made there is baked by the next conversion, not by the one that raised the
+event — [above](#changing-a-vanilla-objects-baked-data).)
 
 | Step | Since 1.3 | Through 1.2 |
 |---|---|---|
@@ -610,15 +686,19 @@ verified in game in single-player, the first by `caveling-divining-rod` on
 1.3.0.2. On a dedicated server only half of it is measured: Complete Tools
 edits nine stations' lists through the first column from its first `Update`, and
 on 1.3.0.6 its server log shows each edit made before the server world
-converted. Whether the server's baked list then carried the entries is not
-shown, and a craft there cannot show it, because a craft does not consult the
-station's list ([below](#a-craft-carries-the-objectid-the-server-checks-materials)).
+converted. Read from the code, that conversion bakes whatever the list holds
+when it runs (`Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:6`);
+that the server's baked list carried the entries is **unverified** in game, and a
+craft there cannot show it, because a craft does not consult the station's list
+([below](#a-craft-carries-the-objectid-the-server-checks-materials)).
 
-**Now established, from the conversion pipeline above:** conversion reconverts
-the whole prefab list per world, rebuilding the blob from the authoring data
-on each pass — so a `canCraftObjects` list mutated from `Init` is read by the
-next per-world conversion, not lost to it. Whether it also needs the same
-re-entrancy guard a `PostConvert` prefix needs remains open.
+**From the conversion pipeline above:** every conversion reads the authoring data
+afresh, rebuilding the blob on each pass — so a `canCraftObjects` list mutated
+from `Init` is read by the next per-world conversion, not lost to it. It needs no
+re-entrancy guard: the loader calls each mod's `Init` once
+(`PugMod.Loader:ModContainer:Init:3`). A guard is needed by an edit made from a
+hook that runs per conversion — a `PostConvert` prefix, an `OnObjectTypeAdded`
+handler.
 
 ### A craft carries the `ObjectID`; the server checks materials
 
@@ -662,14 +742,19 @@ an entry falls into, not which on-screen position it ends up in.
 From Copper to Solarite, each workbench names every lower-tier workbench in
 `CraftingAuthoring.includeCraftedObjectsFromBuildings` — Copper names Wood,
 Solarite names Wood through Galaxite. The conversion appends those lists to the
-station's own (`Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:10`)
+station's own (`Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:21`)
 and records one `IncludedCraftingBuildingsBuffer` entry per list, the station's
 own first (`Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:27`).
 `CraftingBuilding.OnSpawn` turns those into category ranges
-(`Pug.Other:CraftingBuilding:OnSpawn:7`), and `ShowCraftingUI` then walks only
-the active category, counting its six-slot ranges from the category's own start.
-The Wood workbench and the Relucite Smithing Table include nothing and show one
-list. Two consequences:
+(`Pug.Other:CraftingBuilding:OnSpawn:25-26`), and `ShowCraftingUI` then walks
+only the active category, counting its six-slot ranges from the category's own
+start. `OnSpawn` looks each included building up in the managed catalogue and
+skips one it does not find without advancing the slot offset
+(`Pug.Other:CraftingBuilding:OnSpawn:19-20`), so every later category's range
+would shift by the skipped list's length — irrelevant for vanilla, relevant for a
+modded workbench that names a building `objectsByType` lacks. The Wood workbench
+and the Relucite Smithing Table (`VoidAltarWorkbench`) include nothing and show
+one list. Two consequences:
 
 - An entry added to a lower workbench's list also appears in that workbench's
   category on every higher one — the authoring list is shared, and each
@@ -682,9 +767,9 @@ serialized with three entries (`simpleCraftingUIs` in `Global Objects (Main
 Manager).prefab`). A fourth range with at least one recipe in it logs `Not
 enough SimpleCraftingUIs in SimpleCraftingUIContainer to show all recipes`
 (`Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:22`) and its entries never
-render — the recipe exists, it just has nowhere to appear. On 1.3.0.5 the own
-list of every metal workbench from Copper to Solarite already holds 18 entries,
-so on those an appended recipe needs a fourth window.
+render — the recipe exists, it just has nowhere to appear. On 1.3.0.5 and in the
+1.3.1.3 assets the own list of every metal workbench from Copper to Solarite
+already holds 18 entries, so on those an appended recipe needs a fourth window.
 
 **The vanilla lists use the windows as groups.** On those workbenches the first
 window holds tools and gear and the second further stations, up to Galaxite
@@ -698,7 +783,10 @@ belongs to.
 **Window titles are a separate per-station list, and a missing one warns every
 frame.** `CraftingBuilding.buildingSpecificUISettings` names each window per
 station (`CraftingUISettings.titles`), falling back to `defaultUISettings` for a
-station it does not list. For a window index past the end of the titles, the
+station it does not list. The window index is the range's position in the
+category, empty ranges included — not the window's position on screen
+(`Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:26`), so titles have to be
+sized by range count. For a window index past the end of the titles, the
 window shows the default title and logs `Missing title for crafting UI window
 index …` (`Pug.Other:SmallTitleUIBackground:UpdateTextAndBackground:22`) — from
 `SmallTitleUIBackground.Update` (`Pug.Other:SmallTitleUIBackground:Update:1`),
@@ -706,9 +794,9 @@ so once per frame while the station is open: one Complete Tools session logged
 10733 of them before its windows had titles. A mod that adds a window should add
 its title too.
 
-**The titles are not reachable as data, so patch the getter — on a copy.** Both
-lists are serialized fields of `CraftingBuilding`
-(`Pug.Other:CraftingBuilding:defaultUISettings:1`,
+**The titles live on the graphical prefab, out of reach of the authoring edits
+above — so patch the getter, on a copy.** Both lists are serialized fields of
+`CraftingBuilding` (`Pug.Other:CraftingBuilding:defaultUISettings:1`,
 `Pug.Other:CraftingBuilding:buildingSpecificUISettings:2`), the station's
 graphical `EntityMonoBehaviour`, not its authoring prefab, so the runtime edits
 this chapter describes do not reach them. The title code asks
@@ -741,10 +829,10 @@ postfix on `CraftingCategoryNavigationUI.LateUpdate`), and every entry, cloned
 or vanilla, goes through the same check at
 `Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:18`. So that range was not
 all `None` as the game saw it, or something other than this loop showed the
-window, and which is not established. Two places where the check and the drawn
-window disagree are known from the code: a slot is drawn only if
-`CraftingHandler.GetRecipeInfo` resolves it to a valid object
-(`Pug.Other:RecipesUI:ShowContainerUI:23`,
+window, and which is **unverified**. Two places where the check and the drawn
+window disagree are known from the code: a slot is drawn only if the window's
+`showEmptySlots` is set or `CraftingHandler.GetRecipeInfo` resolves it to a
+valid object (`Pug.Other:RecipesUI:ShowContainerUI:23`,
 `Pug.Other:CraftingHandler:GetRecipeInfo(int):1`), a different source from the
 raw buffer the check reads; and the check clamps a range to the buffer's length,
 not to the active category's end
@@ -781,9 +869,27 @@ blob from `Manager.mod.LootTable` in play mode
 before the conversion runs. CoreLib's `LootDropModule` does exactly this,
 applied once per process by a prefix on `LootTableConverter.Convert`.
 `AddNewDrop(LootTableID, DropTableInfo)` and `EditDrop` take the item by name
-and resolve it through `API.Authoring.GetObjectID` at that point, which suits a
-modded item whose `ObjectID` is assigned at load; `RemoveDrop` takes an
-`ObjectID`.
+and resolve it through `API.Authoring.GetObjectID` inside that prefix;
+`RemoveDrop` takes an `ObjectID`.
+
+**From the code, that prefix runs too early for an unseeded modded item.** Its
+first call — the only one that edits, since CoreLib then clears its flag — comes
+in the startup conversion, and the loot table sits on `MainAuthoringData`'s
+first child, `LootTable`, which the queue reaches before the fifth,
+`PugDatabase`, enqueues the item prefabs. An unseeded modded name enters the
+lookup only when its own prefab converts
+(`Pug.ECS.Conversion:ObjectConverter:Convert:5`), so at that point `GetObjectID`
+returns `ObjectID.None` and the drop goes in as `None`, never to be resolved
+again; a drop registered after the startup conversion — from `Init`, say — is
+never applied at all. A vanilla name fares no better, since vanilla names arrive
+during the conversion too
+(`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:6`), and a name
+pre-seeded before the conversion ([below](#pinning-a-modded-items-objectid-seed-the-lookup-first)) resolves. Measured with Complete Tools,
+which seeds its items for this reason, in a 1.3.1.3 client log of 2026-12-18:
+CoreLib's `Adding new loot!` comes in the first conversion, before `PugDatabase
+initialized`, and each seeded name resolves to its seed (`WoodSledge is 57218`).
+That an unseeded or vanilla name resolves to `None` there is source reading
+against CoreLib 5.0.1, and **unverified** in game.
 
 **The two lists in a table are rolled differently, and only one of them
 tolerates an appended entry.**
@@ -804,7 +910,8 @@ from `[0, 1)`: the appended entry is never reached, whatever value it is given.
 CoreLib's `AddDrops` appends every added drop to both lists, skipping one
 already present, and computes no `accumulatedDropChance`. For an ordinary random
 drop the guaranteed copy is therefore inert and the random copy works; a drop
-meant to be guaranteed would, by the same reading, never arrive. This is source
+meant to be guaranteed would, by the same reading, never be guaranteed — it
+arrives only through its random copy, at its weight's odds. This is source
 reading only and **unverified** in game.
 
 **A weight is not a percentage.** The `editorVisualDropChance` shown beside
@@ -838,7 +945,8 @@ without a recorded test. That concerns references by address only. An item built
 on a runtime block survives a restart in a save because the save does not trust
 its `ObjectID`: world and character saves carry each modded item's name and are
 renumbered by name on load ([how a modded item gets its ID](#where-a-modded-items-objectid-comes-from)), which is how
-caveling-divining-rod's runtime block persists.
+caveling-divining-rod's random-address block persisted before the rod moved to a
+fixed address and a seeded ID.
 
 **The two-argument form is there to replace a block, not to create one.**
 `CreateRuntimeInstance<T>(modId, address)` passes `overloadExisting: true`
@@ -855,12 +963,13 @@ whether such a block exists:
   original out of every runtime list
   (`ScriptableData:ScriptableData:Initialize:23-29`): the call replaces it. Seen on
   1.3.1.3 with a shipped asset (the mod Beating Dummy, log line `data block
-  TrainingDummy resolved to Dummy`); with a runtime block it is untried.
+  TrainingDummy resolved to Dummy`); with a runtime block it is **unverified**.
 - **None does.** Up to 1.3.0 the block registered under its hashed address and
-  worked like any other. **Since 1.3.1 it is dropped without a warning.** Only
-  what a block without an overload resolves to goes into the runtime lists
-  (`ScriptableData:ScriptableData:Initialize:24-29`), so nothing that walks a
-  list finds it, the item conversion included. The only trace is the gap between
+  worked like any other. **Since 1.3.1 it is left out of every runtime list,
+  without a warning.** Only what a block without an overload resolves to goes
+  into the runtime lists (`ScriptableData:ScriptableData:Initialize:24-29`), so
+  nothing that walks a list finds it, the item conversion included; a lookup by
+  its hashed address still does. The only trace is the gap between
   the two numbers in `Initialized <n> (active: <m>) data blocks`, and each
   replaced block adds one to it. Observed on 1.3.1.3: caveling-divining-rod
   loaded without an error and its rod was not in the game.
@@ -883,37 +992,45 @@ loaders in registration order (`ScriptableData:ScriptableData:Initialize:8`) and
 appends each set to the typed lists (`AddDataBlocksToRuntimeLists`,
 `ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:1`). So a mod that
 wants the blocks it ships as assets in a particular order gives them ascending
-addresses. Runtime blocks sit in a loader of their own
+addresses. Each mod's runtime blocks sit in a loader of that mod's own
 (`PugMod.Loader:RuntimeDataBlocks:AddMod:5`) and are sorted there in the same
 way: one created with the three-argument form follows the address it was given,
 one created with the two-argument form follows the hash above. Keeping the first
-hex digit of each at `0`–`7` sidesteps a question not checked here: whether the
-GUID's first 32-bit field compares signed or unsigned on the game's runtime.
+hex digit of each at `0`–`7` sidesteps a question that is **unverified** here:
+whether the GUID's first 32-bit field compares signed or unsigned on the game's
+runtime, whose `System.Guid` the decompile does not contain.
 
-**Across loaders, the order observed is not the one the code suggests.** The
-addressables loader, which holds the game's own blocks, registers at
-`AfterAssembliesLoaded`
-(`ScriptableData.Addressables:ScriptableDataAddressables:Init:6`), before any
-mod is loaded. Yet in one run on 1.3.0.2 the log listed every mod loader before
-it, and the map-marker dialog showed a mod's icons in front of the game's. That
-was observed without a recorded test: map-markers-enhanced's
-`docs/manual-tests.md` ("Icon order and scrolling") records only the order after
-that mod moved its icons. The decompile does not explain it. Treat it as an
-observation, not as a rule, and do not build on either order.
+**Across loaders, the order is not fixed by the code.** The addressables
+loader, which holds the game's own blocks, registers from an
+`AfterAssembliesLoaded` callback
+(`ScriptableData.Addressables:ScriptableDataAddressables:Init:6`), and so does
+every installed mod: `Manager.EarlyInit`, another `AfterAssembliesLoaded`
+callback, loads the mods and registers their loaders
+(`Pug.Other:Manager:EarlyInit:92`). Unity guarantees no order between
+`[RuntimeInitializeOnLoadMethod]` callbacks of one load type. That fits one run
+on 1.3.0.2 whose log listed every mod loader before the game's, with the
+map-marker dialog showing a mod's icons in front of the game's — observed
+without a dedicated test, and recorded in map-markers-enhanced's ADR 001; its
+`docs/manual-tests.md` ("Icon order and scrolling") logged `moved 13` of 13
+icons, so none was in its final place before that mod moved them. Do not build
+on either order.
 
-**`TryGetDataBlocks<T>` hands out the live typed list.** The `IReadOnlyList<T>`
-it returns is the `List<T>` the registry itself keeps
+**`TryGetDataBlocks<T>` and `GetDataBlocks<T>` hand out the live typed list.**
+`GetDataBlocks<T>` returns what `TryGetDataBlocks<T>` does
+(`ScriptableData:ScriptableData:GetDataBlocks:4`). The `IReadOnlyList<T>` it
+returns is the `List<T>` the registry itself keeps
 (`ScriptableData:ScriptableData:TryGetDataBlocks(IReadOnlyList<T>):6`, created
 at `ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:26`), so a caller
 that casts it back to `List<T>` can reorder it in place — and every later reader
 sees the new order until the next ScriptableData load. That load's `Reset`
 empties the registry's dictionaries (`ScriptableData:ScriptableData:Reset:1-7`),
 not the lists they held, and the rebuild creates a new list per type
-(`ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:26`) in sorted
-order; the reordered list is left behind rather than emptied, so a caller still
-holding it keeps seeing the old order, while one that asks again gets the new
-list. Reordering this generic typed list leaves runtime IDs alone: they come
-from a separate untyped list and lookup
+(`ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:26`) in load order —
+each loader's blocks sorted, the loaders in registration order; the reordered
+list is left behind rather than emptied, so a caller still holding it keeps
+seeing the old order, while one that asks again gets the new list. Reordering
+this generic typed list leaves runtime IDs alone: they come from a separate
+untyped list and lookup
 (`ScriptableData:ScriptableData:AddDataBlocksToRuntimeLists:34-35`, read at
 `ScriptableData:ScriptableData:TryGetRuntimeID(ScriptableDataBlock, Type, …):5`
 and `ScriptableData:ScriptableData:TryGetDataBlock(int, Type, …):5`), and lookup
@@ -1002,10 +1119,12 @@ real palette source for cattle is the `PossibleChildVariation[]` property below.
 
 The struct's `amount` field is double-purposed. For **equipment**,
 `amount` carries **durability**, not a stack count — a break check reads
-`objectData.amount <= 0` immediately after a durability reduction. Counting a
-full-durability tool as a stack of 50 is a real, shipped bug class.
+`objectData.amount <= 0` immediately after a durability reduction, and
+`DurabilityCD` keeps only the maximum. Counting a full-durability piece of
+equipment as a stack of 50 is a real bug class: item-checklist hit it during
+development, for a hat, before its first release.
 
-This is verified for the equipment/durability case; establish which meaning
+The equipment/durability case is read from the code; establish which meaning
 applies to the objects you enumerate before reading the field.
 
 **On an object that shows a world label, `amount` is the label's visibility
@@ -1020,8 +1139,10 @@ on a child counts. The sign window's toggle writes it through the
 entity it is handed, with no type check (`Pug.Other:ServerSystem:OnUpdate:318`)
 — and drops it, like the text RPC, from a player without admin rights on a
 guest-mode world (`Pug.Other:ServerSystem:OnUpdate:44`; see [multiplayer and server](multiplayer-and-server.md#who-is-allowed-to-change-things-admin-level-and-guest-mode)).
-A freshly placed sign was observed to start at `1`, which is why Hover is what a
-new sign shows; vanilla offers no other default.
+A freshly placed sign starts at `1` — the sign prefabs' `initialAmount`, which
+the conversion writes into `amount`
+(`Pug.ECS.Conversion:ObjectConverter:Convert:15`) — which is why Hover is what a
+new sign shows.
 
 An object that drops itself when mined drops `max(1, amount)` unless the entity
 has `AlwaysDropOneCD` (`Pug.Other:DropSelfJob:Execute(Entity, …):15`, in
@@ -1072,10 +1193,15 @@ and the enum constant name *is* the English colour:
 | 75 | `PaintBrushBrown` | | 82 | `PaintBrushPeach` |
 | 76 | `PaintBrushWhite` | | 83 | `PaintBrushTeal` |
 
-The link from brush to variation is `struct PaintToolCD { int paintIndex; }`
-(`Pug.ECS.Components`): a brush's `paintIndex` **is** the `variation` it
-applies. Measured in game, `paintIndex` ran **1–14** and matched the item
-variations 1:1 — no off-by-one. Read it with
+The brush side is `struct PaintToolCD { int paintIndex; }`
+(`Pug.ECS.Components`): painting writes `(PaintableColor)paintIndex` into the
+painted entity's `PaintableObjectCD.color`
+(`Pug.Other:PaintToolSlot:PlaceItem:28`). So `paintIndex` runs in
+`PaintableColor` order, not in the `ObjectID` order of the table above —
+`PaintBrushRed` carries 3, `PaintBrushYellow` 1 (the brush prefabs in the
+1.3.1.3 assets). That it **is** the `variation` the painted item takes is
+measured, not read from the code: in game `paintIndex` ran **1–14** and matched
+the item variations 1:1 — no off-by-one. Read it with
 `PugDatabase.TryGetComponent<PaintToolCD>(brushOd, out var pt)`.
 
 **`PaintableObjectCD` is the clean cosmetic filter, and it carries the colour.**
@@ -1114,7 +1240,10 @@ namespace — `ObjectPropertiesCD` is the component you call `TryGetList` on, no
 the declaring type. The id is the constant
 `Pug.Properties.PropertyID.Breed.PossibleChildVariations` (plural), `239678920`.
 `ObjectPropertiesCD` needs `PugProperties.dll` in your runtime asmdef's
-`precompiledReferences` — check for it before assuming the type is reachable.
+`precompiledReferences`, and the element type needs the assembly `BreedStateCD`
+ships in — `Pug.ECS.States.Components.dll` on 1.3.1.3, `Pug.ECS.Components.dll`
+on 1.3.0.6 — so an asmdef whose reference list predates the move lacks it. Check
+for both before assuming the types are reachable.
 
 **Floors and walls are tilemap, not entities**, so per-colour tracking of a
 painted floor is not an entity query — only placeable *entities* (rugs and
@@ -1134,26 +1263,37 @@ Both of these are easy to get wrong straight from `ObjectInfo` field names.
 int level = PugDatabase.TryGetComponent<LevelCD>(od, out var cd) ? cd.level : 0;
 ```
 
-Only upgradeable / levelled gear carries `LevelCD`; for everything else 0 is the
-correct answer, not a lookup failure.
+Not every object carries `LevelCD`: the conversion adds it for every prefab
+with `AreaLevelAuthoring` (`Pug.ECS.Conversion:AreaLevelConverter:Convert:3`),
+which levelled gear and creatures both have — so "has `LevelCD`" does not mean
+"is gear". For an item without it, 0 is the correct answer, not a lookup failure.
 
-**The "level" in the in-game tooltip is a different number entirely.** It is
+`LevelCD` is the prefab's base level. An upgraded item's current level is its
+`variation`, and that is what the tooltip's item-level line shows: `LevelCD`,
+replaced by the variation when it is above 0, plus one in the upgrade preview
+(`Pug.Other:StatsRenderingUtility:RenderItemTitle:5-6`).
+
+**The pet "level" in the tooltip is a different number entirely.** It is
 pets-only, computed per instance from XP (`SlotUIBase.GetLevel` →
 `PetExtensions.GetLevelFromXP(amount)`), and unrelated to the catalog level.
 
 ### `sellValue == -1` means "auto-compute", not "unsellable"
 
 A negative `sellValue` is a signal to derive the value, not a flag for an item
-that cannot be sold. An item is genuinely unsellable only when:
+that cannot be sold. `GetCoinValue` returns 0 outright when
+(`Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, …):10`):
 
 - `PugDatabase.HasComponent<CantBeSoldCD>(od)`, **or**
-- `rarity == Legendary` — legendaries return value 0.
+- `rarity == Legendary` — legendaries return value 0, **or**
+- the item is missing from the database bank — a 1.3 modded item without its
+  data block ([above](#adding-an-item-and-making-it-craftable)).
 
-For everything else the value is derived:
+An authored `sellValue` of exactly 0 also sells for nothing, through the steps
+below. For everything else the value is derived:
 
 1. `GetRaritySellValue(rarity) = 1 + max(0, (int)rarity) * 5` is the base.
-2. If `info.sellValue >= 0`, that value is used directly and the rest is
-   skipped.
+2. If `info.sellValue >= 0`, that value is used directly and steps 3–6 are
+   skipped; step 7 still applies.
 3. If `info.sellValue < 0`, the two cases diverge — and they are exclusive,
    not additive:
    - **cooked food** (`CookedFoodCD`): the value **is** the sum of the
@@ -1166,9 +1306,13 @@ For everything else the value is derived:
      `sellValue` is 0**.
 4. For the craft case, when that sum is greater than zero, it is folded with the
    base as `round(max(1, base * 0.3) + extra)`.
-5. **Levelled items add their upgrade cost.** When `variation > 0` and the item
-   carries the upgrade tag, every step from the item's current `level + 1` up
-   to its `variation` contributes — not the whole upgrade table:
+5. **Levelled items add their upgrade cost** — in the craft case only, the
+   cooked-food branch never reaches it. When `variation > 0` and the item
+   carries the upgrade tag, every step from its base level + 1 — the prefab's
+   `LevelCD`
+   (`Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, …):50`)
+   — up to its `variation`, its current level, contributes — not the whole
+   upgrade table:
    `AncientCoin` entries by their amount directly, everything else by
    `GetRaritySellValue(rarity) * amount`, **skipping any entry whose own
    `sellValue` is 0** just like the craft-ingredient case above — and a
@@ -1177,21 +1321,27 @@ For everything else the value is derived:
 6. Finally an objectID-seeded jitter,
    `Random.CreateFromIndex((uint)objectID).NextFloat(-0.1, 0.1)`, and a
    `max(1, …)` floor. The seed is the objectID, so the jitter is deterministic
-   — the same item is worth the same in every session.
+   for a given ID — the same in every session for a vanilla item or a seeded
+   modded one, while a counter-assigned modded item's value moves whenever its
+   ID does ([where the ID comes from](#where-a-modded-items-objectid-comes-from)).
 7. **This is the sell path (`buy == false`); the floored value is then
    multiplied by the stack's `amount`** when the item `isStackable`, or by 1
    otherwise: `num * (isStackable ? objectData.amount : 1)`. `GetCoinValue`
    returns the value of the whole stack, not of a single unit, on this path —
    a reader stopping at step 6 comes out low by that factor. With `buy ==
    true`, step 7 never runs: `GetCoinValue` returns earlier via
-   `round(max(1, num) * 5 * buyValueMultiplier)` instead.
+   `round(max(1, num) * 5 * buyValueMultiplier)` instead. For cooked food the
+   ingredient values of step 3 are computed with the same `buy` flag
+   (`Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, …):22`),
+   so on the buy path they are already buy prices when the ×5 applies again.
 
 The authority is the game's own `InventoryUtility.GetCoinValue`. moorowl's
-ItemBrowser carries a readable port of it
+ItemBrowser carries a readable port of it, `GetValue`
 (`ItemBrowserPackage/Scripts/Utilities/ObjectUtility.cs`, alongside
-`GetBaseLevel` and `GetRaritySellValue`) — useful to read, but it predates the
-upgrade-cost term above and does not include it, which is worth knowing before
-treating it as a reference.
+`GetBaseLevel` and `GetRaritySellValue`) — useful to read, but it lacks the
+upgrade-cost term of step 5 and the stack factor of step 7, and tests
+`CantBeSoldAuthoring` where the game tests `CantBeSoldCD`, which is worth knowing
+before treating it as a reference.
 
 All the types involved — `LevelCD`, `CantBeSoldCD`, `CookedFoodCD`, and
 `Unity.Mathematics`' `math` and `Random` — compile inside the RoslynCSharp
@@ -1261,8 +1411,8 @@ portability.
 
 | Field | Scope | Rule |
 |---|---|---|
-| `fileID` | portable | Derived from the class name. Identical on every install and every SDK clone. |
-| `guid` | treat as per-SDK-clone | The `.meta` GUID of the DLL (e.g. `Pug.Other.dll.meta`), which the SDK does not track for game DLLs; Update Game Files seeds it from `MetaFiles.zip` only when no `.meta` exists, and this machine's clone carries a different value than that seed. Whether two clones agree is open — [mod anatomy](mod-anatomy.md#the-two-guids-and-the-rules-for-hand-created-files). |
+| `fileID` | portable | Derived from the namespace and the class name. Identical on every install and every SDK clone. |
+| `guid` | depends on the clone's import | The `.meta` GUID of the DLL (e.g. `Pug.Other.dll.meta`), which the SDK does not track for game DLLs: Update Game Files seeds it from `MetaFiles.zip`, with an outdated GUID, only when no `.meta` exists, and the asset import replaces it with the export's. Two clones agree once both have run the import — [mod anatomy](mod-anatomy.md#the-two-guids-and-the-rules-for-hand-created-files). |
 
 For a **game-DLL component**, Unity computes the fileID as the first 4 bytes,
 little-endian signed int32, of `MD4("s\x00\x00\x00" + namespace + className)`
@@ -1275,7 +1425,8 @@ other way is correct for every type that has no namespace and wrong for every
 type that does — which is the worst available failure shape, because the table
 keeps working most of the time and quietly resolves the wrong class the rest of
 it. Measured against 1,647 known-good rows: 90.41 % correct with the dot,
-100.00 % without.
+100.00 % without. Where those rows came from, and on which build, was not
+recorded; the anchors below are what can be re-checked.
 
 Verified anchors — note that the first three are all **global** types, so they
 pass either way and cannot catch the mistake. Calibrate against the last two:
@@ -1325,7 +1476,7 @@ disabled** in OpenSSL 3 and on macOS, so `hashlib.new('md4')` may simply fail
 — use a pure-Python MD4 implementation, and always validate a new computation
 against a known anchor from your own prefab before trusting derived values.
 
-### Sprite references: the fileID comes from the sprite's name
+### Sprite references: the fileID is the sprite's `internalID`
 
 A prefab references a sub-sprite of a sheet the same way, with a third kind of
 fileID:
@@ -1335,23 +1486,23 @@ m_Sprite: {fileID: <internalID>, guid: <sheet guid>, type: 3}
 ```
 
 The `guid` is the sheet's; the `fileID` is that sub-sprite's `internalID` from
-the sheet `.meta`. And that `internalID` is **derived from the sprite's name** —
-a signed int32 taken from the first 4 bytes, little-endian, of
-`SHA1(final sprite name)`. (A sprite-sheet generator can author each
-`.png.meta`'s `internalID` this same way, deterministically — not to
-reproduce whatever Unity would itself assign, since that derivation is not a
-documented Unity algorithm, but so a regenerated sheet keeps every reference
-resolvable; a pin table exists to override the hash where one is needed.)
+the sheet `.meta`. How Unity itself assigns an `internalID` when a sheet is
+sliced in the Editor is not a documented algorithm. A sprite-sheet generator can
+author each `.png.meta`'s `internalID` deterministically instead — this
+repository's derives it **from the sprite's name**, as a signed int32 taken from
+the first 4 bytes, little-endian, of `SHA1(final sprite name)`, with a pin table
+to override the hash where one is needed — so that a regenerated sheet keeps
+every reference resolvable.
 
-Two consequences follow:
+Two consequences follow for a sheet built that way:
 
 - **Regenerating a sheet is safe** as long as the names do not change. Every
   sprite keeps its ID, and every prefab reference keeps resolving.
-- **Trap: renaming a sub-sprite breaks every prefab reference to it, silently.**
-  The new name yields a new `internalID`; the prefab still carries the old one,
-  and the result is a missing or wrong sprite with no error anywhere. A rename
-  is therefore never a one-step operation — every `m_Sprite` fileID that
-  referenced the sprite has to be updated with it.
+- **Trap: renaming an unpinned sub-sprite breaks every prefab reference to it,
+  silently.** The new name yields a new `internalID`; the prefab still carries the
+  old one, and the result is a missing or wrong sprite with no error anywhere. A
+  rename is therefore never a one-step operation — pin the old ID, or update
+  every `m_Sprite` fileID that referenced the sprite with it.
 
 The practice of editing prefab YAML itself — nesting, variants, what the Editor
 will and will not preserve — belongs to [Prefabs and rendering](prefabs-and-rendering.md).
