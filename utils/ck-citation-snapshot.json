@@ -1283,8 +1283,26 @@
     "Pug.Other:InventoryUtility:GetRecipeInfo(PugDatabase.DatabaseBankCD, ObjectID, \u2026):3": [
       "if (PugDatabase.HasObject(objectId, databaseBankCD.databaseBankBlob))"
     ],
+    "Pug.Other:LinearLayoutUIComponent:AdjustForChildPivot:10": [
+      "x += num / 2f;"
+    ],
+    "Pug.Other:LinearLayoutUIComponent:GetCrossAxisPosition:32": [
+      "return (0f - maxCross) / 2f;"
+    ],
+    "Pug.Other:LinearLayoutUIComponent:SpaceUIComponentChildren:17": [
+      "num4 = System.Math.Max(num4, val);"
+    ],
+    "Pug.Other:LinearLayoutUIComponent:SpaceUIComponentChildren:29": [
+      "width = num4;"
+    ],
     "Pug.Other:LinearLayoutUIComponent:SpaceUIComponentChildren:3": [
       "List<UIComponentMonoBehaviour> directUIComponentChildren = GetDirectUIComponentChildren();"
+    ],
+    "Pug.Other:LinearLayoutUIComponent:UpdateBackground:22": [
+      "num = uIComponentRenderWidth / 2f;"
+    ],
+    "Pug.Other:LinearLayoutUIComponent:UpdateBackground:27": [
+      "num = 0f;"
     ],
     "Pug.Other:ListConnectedPlayers:NavigateInternally:1": [
       "public override bool NavigateInternally(Direction.Id id)"
@@ -3703,6 +3721,9 @@
     ],
     "Pug.Other:TitleMenuIncompatibleModWarning:Start:122": [
       "return string.Format(LocalizationManager.GetTranslation(\"Error/ModAlreadyLoadedFromSource\"), LocalizationManager.GetTranslation(source switch"
+    ],
+    "Pug.Other:UIComponentMonoBehaviour:CheckForResize:9": [
+      "onResized?.Invoke(uIComponentRenderWidth, uIComponentRenderHeight);"
     ],
     "Pug.Other:UIComponentMonoBehaviour:GetAllUIComponentChildren:4": [
       "GetComponentsInChildren(list);"

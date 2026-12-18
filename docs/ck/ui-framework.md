@@ -932,8 +932,10 @@ layouts only. Positions are rounded to 1/16.
 
 So an `x` offset kept on a layout child in the prefab is silently overwritten.
 A prefab without the new field gets `TopLeft` and every child starts at `x = 0`,
-the layout's own origin. In the one prefab this was found in, that origin was
-the centre of its box, so every heading moved from the left edge to the middle.
+the layout's own origin. In both prefabs this was found in, that origin was a
+centre. A settings box's headings moved from its left edge to its middle, and a
+list editor's rows, authored ten units left of the screen's centre, started on
+it, which put the buttons at their right end past the edge of the view.
 Changes that arrived with it:
 
 - **`PivotPosition` grew from `{ TopLeft, MiddleLeft }` to nine members**, in
@@ -941,18 +943,26 @@ Changes that arrived with it:
   Unity stores an enum as its number, so a serialized `pivot: 1` that meant
   `MiddleLeft` now means `TopCenter`, and no warning says so. `MiddleLeft` is `3`
   now. Re-check every serialized `pivot` and `pivotPosition` a pre-1.3 prefab
-  carries.
+  carries; the row templates of both prefabs above had `pivot: 1`.
 - **`reversed` is gone.** A layout that stacked bottom-up in 1.2.1.5 now stacks
   top-down, and the stale field in its prefab does nothing.
 - **The layout's width now positions things.** The widest child already set a
   vertical layout's width in 1.2.1.5. In 1.3 that width also drives the
-  cross-axis placement above and the `background` sprite's `x`. The background is
-  placed by the new `backgroundImagePivot`, which defaults to `MiddleCenter`
-  (centred on the layout) and is what a prefab without the field gets. Only the
-  main-axis size of the background is set, never its cross-axis size. A
-  `WrapperUIComponent` with `renderWidthPixels: 0` reports zero width, so, unless
-  it sets `centerInParent`, it neither centres itself nor widens its container.
-  Give the wrapper the width the row is meant to have.
+  cross-axis placement above, under a `…Center` or `…Right` layout pivot, and
+  the `background` sprite's `x`, under a `…Left` or `…Right` one: a `…Center`
+  layout puts its background at `x = 0` whatever its width
+  (`Pug.Other:LinearLayoutUIComponent:UpdateBackground:22`,
+  `Pug.Other:LinearLayoutUIComponent:UpdateBackground:27`). The background is
+  then offset by the new `backgroundImagePivot`, which defaults to
+  `MiddleCenter` (centred on the layout) and is what a prefab without the field
+  gets. Only the main-axis size of the background is set, never its cross-axis
+  size. A `WrapperUIComponent` with `renderWidthPixels: 0` reports zero width,
+  so, unless it sets `centerInParent`, it neither centres itself nor widens its
+  container. Give the wrapper the width the row is meant to have, and the pivot
+  that matches where its content sits: `…Center` for content centred on its
+  origin, `…Left` for content that starts at it. Under a `…Center` layout that
+  centres the row only if it is the widest; a narrower one starts at the widest
+  child's left edge, whatever its pivot.
 - **A layout reports its own `pivotPosition` to its parent**, where it used to
   inherit the base class's `TopLeft`. So a nested layout's pivot matters twice.
 - **`PugText` reports a pivot from its style** (`horizontalAlignment` ×
@@ -965,6 +975,29 @@ Changes that arrived with it:
   `Middle…` one, and sits half its height off — read from the source
   (`Pug.Other:PugText:RenderDynamicText:17`), not yet seen in game. Style a
   layout child's text `center` vertically.
+
+**When a child's real width would not put it where it belongs, a layout child's
+width can be chosen to place it rather than to measure it.** Under a vertical
+`…Center` layout every child starts at minus half the widest active child's
+width (`Pug.Other:LinearLayoutUIComponent:SpaceUIComponentChildren:17`,
+`Pug.Other:LinearLayoutUIComponent:GetCrossAxisPosition:32`). A `…Left` child
+stays there, a `…Center` child moves right by half its own width
+(`Pug.Other:LinearLayoutUIComponent:AdjustForChildPivot:10`), and a child with
+`centerInParent` is placed again afterwards. So the widest child, pivoted
+`…Left`, puts its own point `c` on the layout's centre line by reporting a width
+of `2c`, and a `…Center` sibling that reports `2f` lands with its centre `f` to
+the right of that child's origin. Seen on 1.3.1.3 in one mod's list editor: a
+row drawn from half a unit left of its origin, reporting twice the centre of its
+field and buttons, came out centred to within a pixel of the screen recording,
+and an add button reporting twice the field's centre sat under the field, though
+its own content is centred and its drawn width is smaller. The start follows the
+widest *active* child: with every row deleted, the add button was the widest and
+moved to the centre line, which the same recording showed. The layout reports
+the placement value as its own width too
+(`Pug.Other:LinearLayoutUIComponent:SpaceUIComponentChildren:29`), to its parent
+and to whatever is wired to its `onResized`
+(`Pug.Other:UIComponentMonoBehaviour:CheckForResize:9`); under this `…Center`
+pivot its background ignores it.
 
 **A child taller than its layout slot overhangs it, and only the ends of the
 list notice.** Slot heights usually come from measured content (a text height),
