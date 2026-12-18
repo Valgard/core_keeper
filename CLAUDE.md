@@ -251,16 +251,18 @@ system this repo's mods disable Burst for is an **`ISystem` struct**
 method"; verified in `faster-talents`/`faster-pet-talents`). A managed
 `SystemBase` takes a **completely different path** inside the SDK —
 `DisableBurstForSystemInternal` returns early into `PatchManagedSystem`, which
-toggles Burst around its lifecycle methods (the inherited `ComponentSystemBase`
-ones included, which then get patched for every `SystemBase`) and never touches
-the per-world registry — so none of the AddWorld/dedicated-server reasoning
-below applies to it. There is no `SystemBase` precedent here; an earlier version
-of this bullet claimed one, and the mod it named patches an `ISystem` struct.
-Details in `docs/ck/harmony-and-ecs.md`. To scale an ECS value that flows from a
-(possibly Burst) producer into a Burst-consumed component/buffer, don't patch
-the managed producer — Burst callers bypass the IL patch — but Burst-disable the
+toggles Burst around its lifecycle methods (an inherited one included — the
+nearest declaration up the chain, `PugSimulationSystemBase`'s or
+`ComponentSystemBase`'s, which then gets patched for every system inheriting it)
+and never touches the per-world registry — so none of the
+AddWorld/dedicated-server reasoning below applies to it. There is no
+`SystemBase` precedent here; an earlier version of this bullet claimed one, and
+the mod it named patches an `ISystem` struct. Details in
+`docs/ck/harmony-and-ecs.md`. To scale an ECS value that flows from a (possibly
+Burst) producer into a Burst-consumed component/buffer, don't patch the managed
+producer — Burst callers bypass the IL patch — but Burst-disable the
 **consumer** system and pre-inflate the pending component data in its `OnUpdate`
-prefix (see the `reference_ck_xp_grant_architecture` memory).
+prefix ([the recipe](docs/ck/harmony-and-ecs.md#scaling-a-value-that-flows-from-a-burst-producer-into-a-burst-consumer)).
 
 **On a 1.2 dedicated server that call alone was a silent no-op** — no error, no
 log line, the prefix simply never fired, so the mod worked whenever a player
@@ -280,7 +282,8 @@ a foreign mod's registration un-Bursts your patch target too, and a measurement
 taken while it is installed proves nothing about your own registration
 ([mechanism + corpus case](docs/ck/harmony-and-ecs.md#patch-the-convergence-point-to-survive-other-mods)). A 1.2 dedicated server ran `IMod.Init()` *after*
 `StartEcs` (the client runs it before), so the snapshot was taken while the
-registration was still missing; 1.3 moved the server's `Init()` ahead of it, but
+registration was still missing; 1.3 moved the server's `Init()` ahead of it —
+for every mod loaded at start the 1.3 code forces that ([the chain](docs/ck/harmony-and-ecs.md#what-the-13-server-code-forces)) — but
 the SDK promises neither order and mods here stay tagged for 1.2. Follow every
 `DisableBurstForSystem*` call with:
 
@@ -297,7 +300,7 @@ early and `DisableBurstForSystem` throws `NullReferenceException`. To prove the
 patch is live server-side, log from the **static constructor** of the
 `[HarmonyPatch]` class and read the server log *after* a session with a player
 connected — an idle dedicated server sits at `timescale = 0` and never
-simulates. Background: the `reference_ck_burstdisabler_dedicated_server` memory.
+simulates. Background: [the dedicated-server trap](docs/ck/harmony-and-ecs.md#the-dedicated-server-trap).
 
 ### IMod lifecycle
 `IMod` (namespace `PugMod`) has five methods: `EarlyInit`, `Init`,

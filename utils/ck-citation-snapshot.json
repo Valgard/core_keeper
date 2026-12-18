@@ -94,6 +94,12 @@
     "DedicatedServer/Pug.Other:ECSManager:StartEcs:38": [
       "Integration.Instance.Update();"
     ],
+    "DedicatedServer/Pug.Other:ECSManager:StartEcs:39-42": [
+      "IEnumerator enumerator = ConvertAuthoringDataRoutine(worldId, frameWorkloadTimer, callback);",
+      "while (enumerator.MoveNext())",
+      "{",
+      "}"
+    ],
     "DedicatedServer/Pug.Other:ECSManager:StartEcs:5-9": [
       "if (ClientWorld != null || ServerWorld != null)",
       "{",
@@ -128,6 +134,9 @@
       "}",
       "_ = Environment.UserName;",
       "StandaloneFilesystem configFilesystem = new StandaloneFilesystem(text, \"modloader\", _platformInterface);"
+    ],
+    "DedicatedServer/Pug.Other:Manager:EarlyInit:80": [
+      "modLoader.Init();"
     ],
     "DedicatedServer/Pug.Other:Manager:EarlyInit:83": [
       "Integration.Instance.Update();"
@@ -186,11 +195,22 @@
     "DedicatedServer/Pug.Other:RGBManager:1": [
       "public class RGBManager : ManagerBase"
     ],
+    "DedicatedServer/Pug.Other:SaveManager:WriteCharacter(int):1-4": [
+      "public void WriteCharacter(int saveId)",
+      "{",
+      "UnityEngine.Debug.LogError(\"Trying to write character as server\");",
+      "}"
+    ],
     "DedicatedServer/Pug.Other:SaveSystem:OnCreate:8": [
       "if (CommandLineArgs.Has(\"-disableautosave\"))"
     ],
     "DedicatedServer/Pug.Other:SceneHandler:Awake:1": [
       "private void Awake()"
+    ],
+    "DedicatedServer/Pug.Other:SceneHandler:Awake:24-26": [
+      "{",
+      "UnityEngine.Debug.LogWarning(\"Main manager is not initialized, aborting SceneHandler.Awake.\");",
+      "}"
     ],
     "DedicatedServer/Pug.Other:SceneHandler:Awake:29-30": [
       "UnityEngine.Debug.LogError(\"Server should start from ServerMain!\");",
@@ -253,11 +273,29 @@
     "DedicatedServer/Pug.Other:StartGameRPCSystem_2FE3D5A9_LambdaJob_3_Job:OriginalLambdaBody:116": [
       "ecb.AddComponent(reqSrc.SourceConnection, new ConnectionAdminLevelCD"
     ],
+    "DedicatedServer/PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, \u2026):18": [
+      "_needsReload = true;"
+    ],
     "DedicatedServer/PugMod.Loader:Loader:Load:11": [
       "text = Path.Combine(Application.temporaryCachePath, \"ModLoader\", \"DedicatedServer\", Guid.NewGuid().ToString());"
     ],
+    "DedicatedServer/PugMod.Loader:Loader:Reload:107": [
+      "_modHandlers.Add(loadedMod2);"
+    ],
+    "DedicatedServer/PugMod.Loader:Loader:Reload:14": [
+      "_needsReload = false;"
+    ],
+    "DedicatedServer/PugMod.Loader:Loader:Update:3": [
+      "_modHandlers.Call.Init();"
+    ],
+    "DedicatedServer/PugMod.Loader:Loader:_timeWaitingForReload:1": [
+      "private float _timeWaitingForReload = float.PositiveInfinity;"
+    ],
     "DedicatedServer/PugMod.Loader:RuntimeDataBlocks:CreateRuntimeInstance(Type, long):3": [
       "return CreateRuntimeInstance(type, modId, DataBlockAddress.NewAddress(), overloadExisting: false);"
+    ],
+    "DedicatedServer/PugMod.Loader:SideLoader:Init:4": [
+      "Update();"
     ],
     "Interaction.Converters:LocalInteractableConverter:Convert:24": [
       "UnityEngine.Debug.LogError(\"No local interaction events registered on entity. \" + authoring.gameObject.name, authoring.gameObject);"
@@ -442,6 +480,13 @@
     "Pug.ECS.Components:ClientInputDataInputBufferDataSendCommandSystem:4": [
       "internal struct ClientInputDataInputBufferDataSendCommandSystem : ISystem"
     ],
+    "Pug.ECS.Components:DiggableCD:1-5": [
+      "[StructLayout(LayoutKind.Sequential, Size = 1)]",
+      "[GhostComponent(PrefabType = GhostPrefabType.All)]",
+      "public struct DiggableCD : IComponentData, IQueryTypeParameter",
+      "{",
+      "}"
+    ],
     "Pug.ECS.Components:MapMarkerCD:1": [
       "public struct MapMarkerCD : IComponentData, IQueryTypeParameter"
     ],
@@ -462,6 +507,12 @@
     ],
     "Pug.ECS.Components:NameSerializedCD:Value:1": [
       "public FixedString64Bytes Value;"
+    ],
+    "Pug.ECS.Components:ObjectTypeCD:1-4": [
+      "public struct ObjectTypeCD : IComponentData, IQueryTypeParameter",
+      "{",
+      "public ObjectType Value;",
+      "}"
     ],
     "Pug.ECS.Components:PetSkinCD:currentSkin:2": [
       "public DataBlockAddress currentSkin;"
@@ -534,6 +585,9 @@
     "Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:1": [
       "protected override void Convert(EntityMonoBehaviourData authoring)"
     ],
+    "Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:19": [
+      "EnsureHasComponent<IsObjectCD>();"
+    ],
     "Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:26": [
       "AddComponentData(new ObjectCategoryTagsCD"
     ],
@@ -605,6 +659,9 @@
     ],
     "Pug.Objects:InfoBoardSmall:UpdateGraphicsFromObjectInfo:1": [
       "public override void UpdateGraphicsFromObjectInfo(ObjectInfo info)"
+    ],
+    "Pug.Other:12990": [
+      "RunWithoutJobSystem_0000037A$BurstDirectCall.Invoke(ref query, jobPtr);"
     ],
     "Pug.Other:Action:OpenProfile:2": [
       "public const int OpenProfile = 223;"
@@ -1019,6 +1076,10 @@
     "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):20": [
       "bool flag3 = lookupEquipmentUpdateData.containedObjectsBufferLookup.TryGetBuffer(equipmentUpdateAspect.entity, out bufferData) && lookupEquipmentUpdateData.craftingLookup.TryGetComponent(equipmentUpdateAspect.entity, out componentData) && bufferData.Length > componentData.outputSlotIndex && bufferData[componentData.outputSlotIndex].objectID != ObjectID.None;"
     ],
+    "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):23-24": [
+      "bool flag6 = false;",
+      "bool flag7 = EquipmentSlot.IsItemOnCooldown(in equipmentUpdateAspect.equippedObjectCD.ValueRO, in equipmentUpdateSharedData.databaseBank, in lookupEquipmentUpdateData.cooldownLookup, equipmentUpdateAspect.syncedSharedCooldownTimers, in equipmentUpdateSharedData.currentTick);"
+    ],
     "Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, \u2026):27": [
       "switch (equipmentUpdateAspect.equipmentSlotCD.ValueRO.slotType)"
     ],
@@ -1114,6 +1175,12 @@
       "public InputDependentSprite inputDependentSprite;",
       "",
       "public PugText description;"
+    ],
+    "Pug.Other:Helper:CheckForHit:468-471": [
+      "Entity entity6 = attackOwnerInfo.petOwner;",
+      "if (entity6 == Entity.Null && attackOwnerInfo.playerOwner != Entity.Null && petOwnerLookup.TryGetComponent(attackOwnerInfo.playerOwner, out var componentData6))",
+      "{",
+      "entity6 = componentData6.PetEntity;"
     ],
     "Pug.Other:Helper:CheckForHit:475": [
       "ecb.AppendToBuffer(entity6, new AddPetExperienceBuffer"
@@ -1321,6 +1388,9 @@
     ],
     "Pug.Other:Manager:EarlyInit:1": [
       "[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]"
+    ],
+    "Pug.Other:Manager:EarlyInit:24": [
+      "new Harmony(\"CoreKeeperDefaultPatches\").PatchAll(typeof(MissingBurstFunctionFallback_v1_8_25));"
     ],
     "Pug.Other:Manager:EarlyInit:50": [
       "API.ConfigFilesystem = new StandaloneFilesystem(text, \"mods\", _platformInterface);"
@@ -1736,6 +1806,23 @@
     ],
     "Pug.Other:MenuManager:typingInputCooldown:1": [
       "private TimerSimple typingInputCooldown = new TimerSimple(0.3f, unscaled: true);"
+    ],
+    "Pug.Other:MissingBurstFunctionFallback_v1_8_25:Finalizer:2-16": [
+      "private unsafe static Exception Finalizer(object delegateObj, bool isILPostProcessing, ref void* __result, Exception __exception)",
+      "{",
+      "if (isILPostProcessing)",
+      "{",
+      "return __exception;",
+      "}",
+      "if (!(__exception is InvalidOperationException) || !__exception.Message.StartsWith(\"Burst failed to compile the function pointer\"))",
+      "{",
+      "return __exception;",
+      "}",
+      "UnityEngine.Debug.LogWarning(__exception.Message + \"; trying fallback\");",
+      "Delegate obj = delegateObj as Delegate;",
+      "GCHandle.Alloc(obj);",
+      "__result = (void*)Marshal.GetFunctionPointerForDelegate(obj);",
+      "return null;"
     ],
     "Pug.Other:ModAPIAuthoring:GetObjectID:7": [
       "if (ObjectIDLookup.TryGetValue(name, out var value))"
@@ -2527,6 +2614,10 @@
     "Pug.Other:PlaceObjectSlot:PlaceItem:50": [
       "equipmentUpdateAspect.playerStateCD.ValueRW.PushState(PlayerStateEnum.PlaceObject);"
     ],
+    "Pug.Other:PlaceObjectSlot:PlaceItem:51-52": [
+      "float cooldown = (equipmentUpdateLookupData.godModeLookup.IsComponentEnabled(equipmentUpdateAspect.entity) ? 0.15f : 0.25f);",
+      "EquipmentSlot.StartCooldownForItem(in equipmentUpdateAspect, equipmentUpdateSharedData, equipmentUpdateLookupData, cooldown);"
+    ],
     "Pug.Other:PlaceObjectSlot:PlaceItem:52": [
       "EquipmentSlot.StartCooldownForItem(in equipmentUpdateAspect, equipmentUpdateSharedData, equipmentUpdateLookupData, cooldown);"
     ],
@@ -2547,6 +2638,12 @@
     ],
     "Pug.Other:PlaceObjectSlot:PlaceItem:72": [
       "if (!equipmentUpdateLookupData.objectPropertiesLookup.TryGetComponent(equipmentPrefab, out var componentData))"
+    ],
+    "Pug.Other:PlaceObjectSlot:PlaceItem:72-75": [
+      "if (!equipmentUpdateLookupData.objectPropertiesLookup.TryGetComponent(equipmentPrefab, out var componentData))",
+      "{",
+      "UnityEngine.Debug.LogError(\"tried to place an item without object properties\");",
+      "return;"
     ],
     "Pug.Other:PlaceObjectSlot:UpdateEquipment:15": [
       "if (!secondInteractHeld)"
@@ -2665,11 +2762,17 @@
     "Pug.Other:PlayerController:IncreasePetXp:1": [
       "public static void IncreasePetXp(Entity playerEntity, int xpIncrease, in PetOwnerCD petOwnerCD, in PlayerGhost playerGhost, in DynamicBuffer<ContainedObjectsBuffer> containedObjectsBuffer, BufferLookup<InventoryChangeBuffer> inventoryChangeBufferLookup, Entity inventoryChangeBufferEntity)"
     ],
+    "Pug.Other:PlayerController:InitInventoryCraftingAndEquipment:42": [
+      "SetSkillLevel(perks.starterSkill, 3);"
+    ],
     "Pug.Other:PlayerController:OnSpawn:1": [
       "protected override void OnSpawn()"
     ],
     "Pug.Other:PlayerController:OnSpawn:77": [
       "Manager.main.player = this;"
+    ],
+    "Pug.Other:PlayerController:SetSkillLevel:4": [
+      "playerCommandSystem.SetSkillValue(base.entity, skillID, skillFromLevel);"
     ],
     "Pug.Other:PlayerController:adminPrivileges:1": [
       "public int adminPrivileges"
@@ -2929,6 +3032,15 @@
     ],
     "Pug.Other:PugFont:charset:1": [
       "public string charset"
+    ],
+    "Pug.Other:PugSimulationSystemBase:OnCreate:2": [
+      "protected override void OnCreate()"
+    ],
+    "Pug.Other:PugSimulationSystemBase:OnStartRunning:2": [
+      "protected override void OnStartRunning()"
+    ],
+    "Pug.Other:PugSimulationSystemBase:OnUpdate:2": [
+      "protected override void OnUpdate()"
     ],
     "Pug.Other:PugSimulationSystemBase:WorldInfo:1": [
       "protected WorldInfoCD WorldInfo => worldInfoSystem?.WorldInfo ?? default(WorldInfoCD);"
@@ -5141,6 +5253,15 @@
       "select p;",
       "_disallowedTypes = new HashSet<Type>(collection);"
     ],
+    "PugMod.Loader:Loader:AddEntitySystems:12": [
+      "MethodInfo[] methods = item.SystemType.GetMethods();"
+    ],
+    "PugMod.Loader:Loader:AddEntitySystems:17-20": [
+      "if (methodInfo.Name.Equals(iSystemMethodNames[j]) && !(methodInfo.ReturnType != typeof(void)))",
+      "{",
+      "ParameterInfo[] parameters = methodInfo.GetParameters();",
+      "if (parameters.Length == 1 && !(parameters[0].ParameterType != typeof(SystemState).MakeByRefType()))"
+    ],
     "PugMod.Loader:Loader:AddEntitySystems:28": [
       "SystemBaseRegistry.AddUnmanagedSystemType(item.SystemType, BurstRuntime.GetHashCode64(item.SystemType), array[0], array[1], array[2], array[3], array[4], array[5], item.FullName, 0);"
     ],
@@ -5582,6 +5703,30 @@
     "PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:1": [
       "internal static void DisableBurstForSystemInternal(Type systemType, bool burstEnabled, bool addCompleteDependencyPatch)"
     ],
+    "PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:25-33": [
+      "SystemBaseRegistry.SetBurstEnabledForSystem(systemType, burstEnabled);",
+      "if (burstEnabled)",
+      "{",
+      "UnpatchSystem(systemType, _harmony);",
+      "if (!SystemTypesToDisableBurstFor.Remove(systemType))",
+      "{",
+      "UnityEngine.Debug.Log(string.Format(\"{0}: burst already enabled for {1}\", \"BurstDisabler\", systemType));",
+      "}",
+      "}"
+    ],
+    "PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:3-6": [
+      "if (!TypeManager.IsSystemType(systemType))",
+      "{",
+      "UnityEngine.Debug.LogError(\"BurstDisabler: type \" + systemType.Name + \" is not a system type.\");",
+      "return;"
+    ],
+    "PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:36-40": [
+      "if (!SystemTypesToDisableBurstFor.Add(systemType))",
+      "{",
+      "UnityEngine.Debug.LogWarning(\"BurstDisabler: system \" + systemType.Name + \" is already registered\");",
+      "}",
+      "PatchSystem(systemType, _harmony, addCompleteDependencyPatch);"
+    ],
     "PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:38": [
       "UnityEngine.Debug.LogWarning(\"BurstDisabler: system \" + systemType.Name + \" is already registered\");"
     ],
@@ -5915,6 +6060,27 @@
     "Unity.Entities:11024": [
       "SystemBaseRegistry.CallOnStopRunning(ptr);"
     ],
+    "Unity.Entities:58148-58166": [
+      "[ExcludeFromBurstCompatTesting(\"Uses managed delegate\")]",
+      "private static void SelectManagedFn(out ulong result, ref ulong burstFn, ForwardingFunc managedFn)",
+      "{",
+      "if (burstFn != 0L)",
+      "{",
+      "FunctionPointer<ForwardingFunc> functionPointer = new FunctionPointer<ForwardingFunc>((IntPtr)(long)burstFn);",
+      "try",
+      "{",
+      "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(functionPointer.Invoke));",
+      "return;",
+      "}",
+      "catch (InvalidCastException)",
+      "{",
+      "Debug.LogWarning($\"SelectManagedFn failed to cast {functionPointer.GetType()}. BurstFn: {burstFn}.Forwarding Func: {managedFn.GetType()}. Falling back to managed delegate. Please report this as a bug using Help > Report a Bug...\");",
+      "burstFn = 0uL;",
+      "}",
+      "}",
+      "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(managedFn));",
+      "}"
+    ],
     "Unity.Entities:58169-58189": [
       "private static void SelectBurstFn(out ulong result, out ulong defeatGc, ulong burstFn, ForwardingFunc managedFn)",
       "{",
@@ -5943,6 +6109,14 @@
     ],
     "Unity.Entities:67551": [
       "SystemBaseRegistry.CallOnCreate(statePtr);"
+    ],
+    "Unity.Entities:67745-67750": [
+      "else if (((SystemState*)pSystemState)->PreviouslyEnabled)",
+      "{",
+      "((SystemState*)pSystemState)->PreviouslyEnabled = false;",
+      "((SystemState*)pSystemState)->BeforeOnUpdate();",
+      "SystemBaseRegistry.CallOnStopRunning((SystemState*)pSystemState);",
+      "((SystemState*)pSystemState)->AfterOnUpdate();"
     ],
     "WorldGen.EnvironmentalObjects:SpawnEnvironmentObjectsInNewAreaSystem:2-5": [
       "[WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation, WorldSystemFilterFlags.Default)]",

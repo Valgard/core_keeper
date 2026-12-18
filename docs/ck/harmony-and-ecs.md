@@ -1,12 +1,13 @@
 # Patching Harmony and ECS
 
-Core Keeper is a DOTS game whose simulation systems are Burst-compiled, and mods
-are Harmony patches compiled at load time inside a sandbox. That combination
-produces failure modes that look nothing like a normal Harmony problem: a patch
-that loads cleanly and never fires, a system whose body is not in the file you
-are reading, and — through 1.2 — a fix that works whenever a player hosts and is
-inert on a dedicated server. This chapter covers how to make a patch bind, how
-to make it fire, and how to read and write the live ECS world once it does.
+Core Keeper is a DOTS game most of whose simulation systems are Burst-compiled,
+and a mod is mostly Harmony patches, compiled at load time and — unless it runs
+with `skipSafetyChecks` — inside a sandbox. That combination produces failure
+modes that look nothing like a normal Harmony problem: a patch that loads
+cleanly and never fires, a system whose body is not in the file you are reading,
+and — through 1.2 — a fix that works whenever a player hosts and is inert on a
+dedicated server. This chapter covers how to make a patch bind, how to make it
+fire, and how to read and write the live ECS world once it does.
 
 Runtime observations below that name no build were made on 1.2.1.x, before the
 1.3 update; the ones re-taken on 1.3 say so.
@@ -16,7 +17,7 @@ Line numbers quoted below
 the decompiled game assemblies — see [reverse-engineering](reverse-engineering.md) for how to produce that
 decompile. **Every citation names its assembly, and five assemblies differ
 between the two builds** — `Pug.Other`, `WorldGen`, `Pug.Objects`, `Pug.Dev` and
-`PugMod.Loader`; the rest are shared. Within those five the same code sits at
+`PugMod.Loader`; the rest are shared. Within those five the same code can sit at
 different offsets in each — the call to `BurstDisabler.AddWorld` is
 `Pug.Other:ECSManager:StartEcs:38` on the client and
 `DedicatedServer/Pug.Other:ECSManager:StartEcs:30` on the server — so the prefix
@@ -36,9 +37,9 @@ except that your code does not run.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ArgumentException: Undefined target method for patch method …` at load | Harmony cannot resolve the target — typically an `in`/`ref` parameter, or a method the type no longer declares itself (only inherits) | `argumentVariations` (below); for an inherited target, patch the method the type does declare ([mod anatomy](mod-anatomy.md#harmony-patches-are-auto-discovered)) |
-| Mod loads, `safetyCheck=True`, patch binds, prefix never fires | The target is Burst-compiled; the managed IL you patched is never executed | `BurstDisabler` (below) |
-| Works when a player hosts, dead on a dedicated server | through 1.2: an `ISystem` registered with `BurstDisabler` after the server took its snapshot — measured ordering, gone on a fresh 1.3.0.5 server start, and it does not arise for a managed `SystemBase` | manual `AddWorld` pass (below) |
+| `ArgumentException: Undefined target method for patch method …` at load | Harmony cannot resolve the target — typically an `in`/`ref` parameter in an attribute that names the argument types, or a method the type no longer declares itself (only inherits) | `argumentVariations` (below); for an inherited target, patch the method the type does declare ([mod anatomy](mod-anatomy.md#harmony-patches-are-auto-discovered)) |
+| Mod loads, `safetyCheck=True`, patch binds, prefix never fires | Usually: the target is Burst-compiled, so the managed IL you patched is never executed. Also: a foreign prefix skips the method that calls your target ([below](#patch-the-convergence-point-to-survive-other-mods)) | `BurstDisabler` (below); for a foreign prefix, a different target |
+| Works when a player hosts, dead on a dedicated server | through 1.2: an `ISystem` registered with `BurstDisabler` after the server took its snapshot — gone since 1.3 for every mod the server finds at start (measured, and forced by the 1.3 server code), and it does not arise for a managed `SystemBase` | manual `AddWorld` pass (below) |
 | Mod does not compile at all (`CompileFailed`) | Not a patching problem — an ordinary compile error, or a sandbox rejection | [sandbox rules](sandbox.md) tells the two apart |
 
 ## Why a Burst-compiled `OnUpdate` cannot be intercepted
@@ -50,17 +51,28 @@ that, because the bind itself succeeded.
 The dispatch chain is worth knowing, because the fix only makes sense against
 it. `WorldUnmanagedImpl.UpdateSystem` invokes `UnmanagedUpdate` as a
 `$BurstDirectCall` (`Unity.Entities:67217`), which takes the Burst path when
-`BurstCompiler.IsEnabled` **and** the compiled function pointer is non-zero — a
-failed `CompileFunctionPointer` falls through to the managed body.
-`CallForwardingFunction` then runs *inside* Burst, where `CheckBurst` is
-`[BurstDiscard]` and therefore stripped, so its `status` stays `true` and the
-per-system `BurstFunctionEnabledBits` flag is never read on that path — called
-from managed code instead, `status` becomes `false` and the bits decide, which
-is the path [the two halves](#the-isystem-call-has-two-halves-and-only-one-of-them-is-global) turn on. The function then invoked is whatever
-`SelectBurstFn` (`Unity.Entities:58169-58189`) stored — the Burst-compiled body
-where one exists, and a managed forwarding thunk where the function was not
-Burst-compiled. So "the Burst path" names the dispatch route, not a guarantee
-that native code runs.
+`BurstCompiler.IsEnabled` **and** the function pointer it holds is non-zero, and
+runs the managed body otherwise. The one way the code itself shows that pointer
+coming out zero is `GetFunctionPointerDiscard` being stripped — it is
+`[BurstDiscard]` — when the call already runs inside Burst. What
+`CompileFunctionPointer` returns for a function Burst fails to compile is
+`Unity.Burst`'s, which neither tree decompiles, and the game does not leave that
+case alone: `Manager.EarlyInit` installs a Harmony finalizer on
+`BurstCompiler.Compile` (`Pug.Other:Manager:EarlyInit:24`) that turns the `Burst
+failed to compile the function pointer` exception into a pointer onto the
+managed delegate
+(`Pug.Other:MissingBurstFunctionFallback_v1_8_25:Finalizer:2-16`) — non-zero, so
+a dispatch holding it takes the Burst route and lands on managed code. Whether
+`CompileFunctionPointer` reaches that overload is **unverified**: the connection
+lies inside `Unity.Burst`. `CallForwardingFunction` then runs *inside* Burst,
+where `CheckBurst` is `[BurstDiscard]` and therefore stripped, so its `status`
+stays `true` and the per-system `BurstFunctionEnabledBits` flag is never read on
+that path — called from managed code instead, `status` becomes `false` and the
+bits decide, which is the path [the two halves](#the-isystem-call-has-two-halves-and-only-one-of-them-is-global) turn on. The function then invoked
+is whatever `SelectBurstFn` (`Unity.Entities:58169-58189`) stored — the
+Burst-compiled body where one exists, and a managed forwarding thunk where the
+function was not Burst-compiled. So "the Burst path" names the dispatch route,
+not a guarantee that native code runs.
 
 ## `BurstDisabler` — moving a system off Burst
 
@@ -72,6 +84,7 @@ runtime asmdef references — provided Update Game Files ran before Create Mod
 public void Init()
 {
     BurstDisabler.DisableBurstForSystem<ChangeDurabilitySystem>();
+    // ...followed by the AddWorld pass from "The fix", further down
 }
 ```
 
@@ -85,13 +98,18 @@ when `TypeManager` is not yet initialised, which is why this cannot run in
 early** for a managed system. Between those two checks it does work that belongs
 to both paths: it creates the shared `_harmony` instance on first use and runs
 `PatchAll(typeof(DisableBurstForSystemPatch))`
-(`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:8-12`). What
+(`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:8-12`). Two
+exits sit outside that branch: a type that is not a system logs `BurstDisabler:
+type X is not a system type.` and returns before anything is created or
+registered (`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:3-6`),
+and `burstEnabled: true` — a parameter of every public overload — runs the call
+in reverse (the third resetter, under [the dedicated-server trap](#the-dedicated-server-trap)). What
 the branch selects is which system gets patched how:
 
 | System shape | What actually happens |
 |---|---|
 | **`ISystem` struct** (unmanaged) | the two-halves mechanism below |
-| **`SystemBase` class** (managed) | `PatchManagedSystem` Harmony-patches `OnCreate`/`OnStartRunning`/`OnUpdate`/`OnStopRunning`/`OnDestroy` with prefixes and postfixes that toggle `BurstCompiler.Options.EnableBurstCompilation` around each call — immediately, globally, with no world registry involved. It looks each one up with `GetMethod` and no `DeclaredOnly` (`PugMod.SDK.Runtime:BurstDisabler:PatchManagedSystem:20`), so a method the system does not override resolves to the `protected virtual` one on `ComponentSystemBase` (`Unity.Entities:10166-10186`) and **that shared base method** is patched — for every `SystemBase` that inherits it, not only yours. The `Could not find method` warning cannot fire for these five on a `SystemBase`; this is read off the reflection rules, not measured |
+| **`SystemBase` class** (managed) | `PatchManagedSystem` Harmony-patches `OnCreate`/`OnStartRunning`/`OnUpdate`/`OnStopRunning`/`OnDestroy` with prefixes and postfixes that toggle `BurstCompiler.Options.EnableBurstCompilation` around each call — immediately, globally, with no world registry involved. It looks each one up with `GetMethod` and no `DeclaredOnly` (`PugMod.SDK.Runtime:BurstDisabler:PatchManagedSystem:20`), so a method the system does not override resolves to the nearest declaration up its chain — for a system deriving from `PugSimulationSystemBase`, that base's own override of `OnCreate`, `OnStartRunning` or `OnUpdate` (`Pug.Other:PugSimulationSystemBase:OnCreate:2`, `Pug.Other:PugSimulationSystemBase:OnStartRunning:2`, `Pug.Other:PugSimulationSystemBase:OnUpdate:2`), otherwise the `protected virtual` one on `ComponentSystemBase` (`Unity.Entities:10166-10186`) — and **that shared method** is patched, for every system that inherits it, not only yours. The `Could not find method` warning cannot fire for these five on a `SystemBase`; this is read off the reflection rules, not measured |
 
 **The two halves below, the per-world snapshot, and the dedicated-server trap
 built on it apply to the `ISystem` path only.** A managed `SystemBase` never
@@ -128,16 +146,19 @@ managed path is the less-travelled one here and correspondingly less tested.
 Half 2 is the *gate* to half 1. `DisableBurstForSystemPatch.Prefix` — the SDK's
 own Harmony patch on `UpdateSystem`, gated on
 `SystemHandlesToDisableBurstFor.Contains(sh)` — flips `EnableBurstCompilation =
-false`, which makes the managed path run; only then does half 1 select
-`ManagedFunctionsUnBursted`, the `OnUpdate` you can patch. It also saves the
-previous setting into `out bool? __state`
-(`PugMod.SDK.Runtime:DisableBurstForSystemPatch:Prefix:1-9`), which is what the
-postfix restores — and leaves `__state` null on the unarmed path, so that
-postfix restores nothing when the prefix did nothing. If half 2 never armed for
-the world your system runs in, half 1 is dead weight **for the calls that go
-through `UpdateSystem`** — `OnUpdate` and `OnStartRunning`. Lifecycle calls the
-engine makes from managed code are a different path: there `CheckBurst` runs for
-real, the enable bits are read, and half 1 alone selects
+false`, which makes the managed path run. The dispatch above tests
+`BurstCompiler.IsEnabled`, not this option; that the one follows the other is
+`Unity.Burst`'s, in neither tree, and what supports it is the measured outcome —
+an armed patch fires. Only then does half 1 select `ManagedFunctionsUnBursted`,
+the `OnUpdate` you can patch. It also saves the previous setting into `out bool?
+__state` (`PugMod.SDK.Runtime:DisableBurstForSystemPatch:Prefix:1-9`), which is
+what the postfix restores — and leaves `__state` null on the unarmed path, so
+that postfix restores nothing when the prefix did nothing. If half 2 never armed
+for the world your system runs in, half 1 is dead weight **for the calls that go
+through `UpdateSystem`** — `OnUpdate`, `OnStartRunning`, and `OnStopRunning`
+when a system stops between two of its updates (`Unity.Entities:67745-67750`).
+Lifecycle calls the engine makes from managed code are a different path: there
+`CheckBurst` runs for real, the enable bits are read, and half 1 alone selects
 `ManagedFunctionsUnBursted` — `OnCreate` for a system created after the
 registration (`Unity.Entities:67551`), `OnStopRunning` when a parent group stops
 (`Unity.Entities:11024`), `OnDestroy` at teardown.
@@ -193,6 +214,14 @@ existing entry, so an `AndJobs` call followed by a plain one for the same type
 discards the record of the `Complete()` postfix while leaving the postfix itself
 installed — patched behaviour the SDK no longer knows it applied.
 
+**Nor is that confined to your own calls.** `_harmony` and `_patchedMethods` are
+process-wide statics, and a call for a type that is already registered logs
+`system X is already registered` and still runs `PatchSystem`
+(`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:36-40`) — so a
+sibling mod's plain call after your `AndJobs` one discards the record the same
+way, and nothing your mod does can prevent it. In this family every registration
+of `EquipmentUpdateSystem` uses `AndJobs`, so it does not arise here.
+
 It is also why `EquipmentUpdateSystem` needs it. Its `OnUpdate`
 (`Pug.Other:EquipmentUpdateSystem:OnUpdate:2`) ends `state.Dependency =
 __ScheduleViaJobChunkExtension_0(new UpdateJob { … })`, and that extension
@@ -202,7 +231,12 @@ plain variant no patch inside `UpdateJob` fires, with `AndJobs` they do. The
 explanation that fits it — `UpdateJob` runs after the bypass window above has
 closed and Burst is back on, and `Complete()` pulls that execution back inside
 the window — is inferred: when the job system picks the Burst or the managed
-entry point of a scheduled job is native, and in neither tree.
+entry point of a scheduled job is native, and in neither tree. Pugstorm's own
+sample says the same in its words: the example bundled in the SDK package
+comments that `DisableBurstForSystem` "doesn't work reliably for jobs since they
+might start outside of the OnUpdate call"
+(`Packages/dev.pugstorm.mod.examples/Samples~/HarmonyPatching/SpawnStuffFromTiles.cs`
+in the SDK clone, read 2026-12-18).
 
 **Trap: the shortcut "does `OnUpdate` assign a `JobHandle` to
 `state.Dependency`? then use `AndJobs`" is wrong.** `ChangeDurabilitySystem`,
@@ -229,13 +263,15 @@ snapshot — so it appears even while the bypass is inactive.
 
 ### What it costs is not established
 
-Taking a system off Burst costs more than its `OnUpdate` running managed. The
+Taking a system off Burst can cost more than its `OnUpdate` running managed. The
 bypass clears the **global** `BurstCompiler.Options.EnableBurstCompilation` for
 the duration of that `UpdateSystem` call
-(`PugMod.SDK.Runtime:DisableBurstForSystemPatch:Prefix:1-9`), so everything
-*executed* inside the window runs un-Bursted — a job merely scheduled there is
-the exception above — `OnStartRunning`/`OnStopRunning` through the same
-forwarding table included. How large that cost is for a given system is
+(`PugMod.SDK.Runtime:DisableBurstForSystemPatch:Prefix:1-9`), so whatever
+executes inside the window and consults that switch runs un-Bursted —
+`OnStartRunning`/`OnStopRunning` through the same forwarding table, and, going
+by the measured `AndJobs` outcome above, a job completed there; a job merely
+scheduled there is the exception above. What else in `Unity.Burst` reads the
+switch is in neither tree. How large that cost is for a given system is
 **unverified** — one anecdote exists, below, and nothing else settles it either
 way.
 
@@ -288,16 +324,18 @@ none of it armed the world's `OnUpdate` bypass, so the prefix simply never
 fired. No error, no log line. The mod worked whenever a player hosted and did
 nothing on a dedicated server.
 
-**On 1.3.0.5 a freshly started dedicated server no longer shows it.** Measured
-2026-10-08 from a local dedicated server's own log (`1.3.0.5-cb48`):
-`IMod.Init()` logged before `ECSManager: converting authoring data`, and the
-conversion's completion callback — the one that arms the worlds — came after
-both, so the registration now precedes the snapshot there as it does on a
-client. The decompile names the change: the call at
-`DedicatedServer/Pug.Other:ECSManager:StartEcs:38`, described below. What
-follows keeps the 1.2 account, because it is what a mod tagged for 1.2 still
-runs into, and because the ordering it rests on is a log measurement the SDK
-never promised.
+**Since 1.3 a dedicated server no longer shows it for the mods it loads at
+start.** Measured on two fresh starts of a local dedicated server, from its own
+log — 1.3.0.5 (`1.3.0.5-cb48`, 2026-10-08) and 1.3.1.3 (`1.3.1.3-35bc`,
+2026-12-17): both times `IMod.Init()` logged before `ECSManager: converting
+authoring data`, and the conversion's completion callback — the one that arms
+the worlds — came after both, so the registration now precedes the snapshot
+there as it does on a client. The decompile names the change — the call at
+`DedicatedServer/Pug.Other:ECSManager:StartEcs:38`, described below — and,
+unlike the 1.2 ordering, [derives the result](#what-the-13-server-code-forces). What follows keeps the 1.2 account,
+because it is what a mod tagged for 1.2 still runs into, and because the order
+it rests on is the game's, which the SDK never promised and which has changed
+once already.
 
 **"Does nothing in multiplayer" is the wrong scope, and this file said it until
 2026-08-24.** A hosting client is not affected: `StartEcs` creates the
@@ -309,31 +347,43 @@ worlds at `Pug.Other:ECSManager:StartEcs:36-38` — all of it after `Init()` on
 the client ordering. So host-based multiplayer works, and on the builds observed
 through 1.2 the defect appeared on the dedicated server alone. What it belongs
 to is the *ordering*, not the binary: a mod that registers after its own
-`StartEcs` has run the conversion callback — calling `DisableBurstForSystem*`
-from `Update` instead of `Init` (not from `ModObjectLoaded`, which the loader
-calls right after `EarlyInit` and before `Init`,
-`PugMod.Loader:Loader:Reload:125`) — reaches the identical dead patch on a
-hosting client. The distinction matters when reading a bug report: "works for me
-in multiplayer" from a host neither reproduces nor refutes it.
+process's `StartEcs` has run the conversion callback — from an `IMod.Update`
+that waits for something in game, say — reaches the identical dead patch on a
+hosting client. Registering on a mod's *first* `Update` is not late:
+`Loader.Update` drives every mod's `IMod.Update` from the title screen on
+(`PugMod.Loader:Loader:Update:4`), long before a hosted `StartEcs`. Nor is
+`ModObjectLoaded` a way round: the loader calls it in the same synchronous pass
+as `EarlyInit`, right after it (`PugMod.Loader:Loader:Reload:125`), so it meets
+the `TypeManager` that makes `EarlyInit` fail ([the fix](#the-fix), below). The
+distinction matters when reading a bug report: "works for me in multiplayer"
+from a host neither reproduces nor refutes it.
 
-The cause is the lifecycle order — which is **measured**, not derived; the
-paragraphs below say why no derivation replaces it, and one that was tried was
-wrong. `BurstDisabler.AddWorld` is called from exactly one place,
-`ECSManager.StartEcs` (`Pug.Other:ECSManager:StartEcs:38` in the client build,
+The cause is the lifecycle order — **measured** for the 1.2 server, where the
+one derivation tried for it was wrong (below), and derived from the code for the
+1.3 server ([what the 1.3 server code forces](#what-the-13-server-code-forces)). `BurstDisabler.AddWorld` is called
+from exactly one place, `ECSManager.StartEcs`
+(`Pug.Other:ECSManager:StartEcs:38` in the client build,
 `DedicatedServer/Pug.Other:ECSManager:StartEcs:30` in the server build), and it
 **snapshots** the types registered up to that moment. Nothing back-fills that
-snapshot for a world already passed to `AddWorld` — but neither set is
-permanent, and a later world load rebuilds them correctly; see the bound on this
-below. Since 1.3 the same callback calls `BurstDisabler.ResetWorlds()`
-immediately before its `AddWorld` loop (`Pug.Other:ECSManager:StartEcs:35`,
-server `DedicatedServer/Pug.Other:ECSManager:StartEcs:27`; 1.2.1.5's `StartEcs`
-has no such call), so every `StartEcs` first wipes the process-wide handle set —
+snapshot for a world already passed to `AddWorld` — but the handle set it fills
+is not permanent, and a later world load rebuilds it correctly from the type
+registry, which a world load never touches; see the bound on this below. Since
+1.3 the same callback calls `BurstDisabler.ResetWorlds()` immediately before its
+`AddWorld` loop (`Pug.Other:ECSManager:StartEcs:35`, server
+`DedicatedServer/Pug.Other:ECSManager:StartEcs:27`; 1.2.1.5's `StartEcs` has no
+such call), so every `StartEcs` first wipes the process-wide handle set —
 including whatever a mod's own pass had armed — and re-arms `_allWorlds` only.
-Two different resetters exist: `ResetWorlds` clears the per-world handles, while
-`BurstDisabler.Init()` (`PugMod.SDK.Runtime:BurstDisabler:Init:1-12`) — a
-`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`, so once per process
+Three resetters exist, at three scopes. `ResetWorlds` clears the per-world
+handles. `BurstDisabler.Init()` (`PugMod.SDK.Runtime:BurstDisabler:Init:1-12`) —
+a `[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`, so once per process
 start rather than per world — additionally unpatches Harmony, clears
-`_patchedMethods`, and clears the **type** registry itself.
+`_patchedMethods`, and clears the **type** registry itself. And a
+`DisableBurstForSystem*` call with `burstEnabled: true` reverses one type —
+enable bits back on, its recorded patches removed, the type dropped from the
+registry
+(`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:25-33`) — while
+its handles stay in the handle set, so the window keeps opening for that system
+until the next `ResetWorlds`.
 
 Note what this does *not* mean: the call is present and runs on both builds, in
 the callback `ECSManager.StartEcs` hands to authoring-data conversion, once the
@@ -352,43 +402,52 @@ conversion as a coroutine (`Pug.Other:ECSManager:StartEcs:46`), so `StartEcs`
 returns first and the snapshot is taken frames later, while the server drains
 the same enumerator synchronously and takes it before `StartEcs` returns.
 Through 1.2 — per the 1.2.1.5 decompile — the client called `AddWorld` straight
-after starting the coroutine, before any conversion had run. The third
-difference bears on the snapshot most directly: since 1.3 the server build calls
+after starting the coroutine, with the conversion run no further than its first
+`yield`, which is as far as a started coroutine runs synchronously by Unity's
+documented semantics — they are in neither tree. The third difference bears on
+the snapshot most directly: since 1.3 the server build calls
 `Integration.Instance.Update()` — the loader's `Update`, the path from which
 `IMod.Init()` is called — inside `StartEcs` itself
 (`DedicatedServer/Pug.Other:ECSManager:StartEcs:38`), after the ServerWorld
 exists and immediately before the drain whose callback runs `AddWorld`.
 1.2.1.5's server `StartEcs` has no such call, and the client build has none in
-1.3 either.
+1.3 either. That call runs the whole of `Loader.Update`, not only `Init()`:
+every loaded mod's `IMod.Update`, and any reload still pending, run there too —
+inside `StartEcs`, before the worlds are converted or armed.
 
 | Process | Order (measured in the logs) | Result |
 |---|---|---|
 | Client (1.2.1.5, 1.3.0.2) | `Init()` first, worlds built afterwards | registration precedes the snapshot → works |
 | Dedicated server (1.2) | worlds built first (`adding worlds to the update loop`), `Init()` afterwards | snapshot empty → patch dead |
-| Dedicated server (1.3.0.5, fresh start) | ServerWorld created, `Init()`, then conversion and `adding worlds to the update loop` | registration precedes the snapshot → works |
+| Dedicated server (1.3.0.5, 1.3.1.3; fresh start) | ServerWorld created, `Init()`, then conversion and `adding worlds to the update loop` | registration precedes the snapshot → works |
 
-The 1.3.0.5 row is one server start, read 2026-10-08 with thirty-six mods loaded
-— an ordering of the process rather than an effect a mod could colour. That it
-comes from the call at `DedicatedServer/Pug.Other:ECSManager:StartEcs:38` is
-what the decompile and the log agree on: `Init()` already sees the ServerWorld
+The 1.3 row is two server starts — 1.3.0.5 read 2026-10-08 with thirty-six mods
+loaded, 1.3.1.3 read 2026-12-17 with thirty-two — an ordering of the process
+rather than an effect a mod could colour. That `Init()` came from the call at
+`DedicatedServer/Pug.Other:ECSManager:StartEcs:38` both times is what the
+decompile and the logs agree on: `Init()` already sees the ServerWorld
 (the counter [below](#the-pass-was-load-bearing-through-12--measured-not-assumed) reads `1/12`), and that call is the one path into `Init()`
 that sits after `CreateServerWorld` and before the conversion.
 
 **The server guard does not settle the boot route, and this file said it did.**
 `UnityEngine.Debug.LogError("Server should start from ServerMain!")` followed by
-`Application.Quit()` (`DedicatedServer/Pug.Other:SceneHandler:Awake:29-30`) fires only when
-a ServerWorld **already** exists; otherwise the same `SceneHandler.Awake` calls
-`StartEcs` itself (`DedicatedServer/Pug.Other:SceneHandler:Awake:40`,
-`DedicatedServer/Pug.Other:SceneHandler:Awake:45`), and those two are the only callers of
-`StartEcs` in the server tree. So the guard rules out a *second* start through
-`Awake`, not that route as such. `ServerMain` occurs nowhere else in either
-checkout and names no type there — whether it is code that was never decompiled
-or simply a scene name, nothing in the trees says. What the decompile cannot
-show either way is when the loader's mods are ready relative to `StartEcs`,
-which is why the ordering is measured.
+`Application.Quit()` (`DedicatedServer/Pug.Other:SceneHandler:Awake:29-30`)
+fires only when a ServerWorld **already** exists; otherwise the same
+`SceneHandler.Awake` calls `StartEcs` itself
+(`DedicatedServer/Pug.Other:SceneHandler:Awake:40`,
+`DedicatedServer/Pug.Other:SceneHandler:Awake:45`), and those two are the only
+callers of `StartEcs` in the server tree. Both branches sit in an in-game scene
+whose `Manager` has initialised; otherwise `Awake` logs `Main manager is not
+initialized, aborting SceneHandler.Awake.` and does neither
+(`DedicatedServer/Pug.Other:SceneHandler:Awake:24-26`). So the guard rules out a
+*second* start through `Awake`, not that route as such. `ServerMain` occurs
+nowhere else in either checkout and names no type there — whether it is code
+that was never decompiled or simply a scene name, nothing in the trees says.
+Until 2026-12-18 this paragraph went on to say the decompile could not show when
+the loader's mods are ready relative to `StartEcs`; on the 1.3 server it can, [below](#what-the-13-server-code-forces).
 
-**That table is a measurement, and no derivation has replaced it — one was tried
-and was wrong.** The tempting mechanism is: `StartEcs` is reached from
+**The 1.2 rows of that table are a measurement, and the one derivation tried for
+them was wrong.** The tempting mechanism is: `StartEcs` is reached from
 `SceneHandler.Awake` (client `Pug.Other:SceneHandler:Awake:1`, calling it at
 `Pug.Other:SceneHandler:Awake:38`; server build
 `DedicatedServer/Pug.Other:SceneHandler:Awake:1`, calling it at
@@ -401,27 +460,80 @@ not.** `Loader.Update` is reached from two places in the client build, not one,
 and from three in the 1.3 server build — the third being the call inside
 `StartEcs` described above. All go through `Integration.Instance.Update()` — an
 `IIntegration` interface call that lands on `Loader` only because `Loader :
-IIntegration` — and one of them sits in `Manager.EarlyInit`
+IIntegration`. One sits in `Manager.EarlyInit`
 (`Pug.Other:Manager:EarlyInit:92`, client build; server
-`DedicatedServer/Pug.Other:Manager:EarlyInit:83`), which is a
+`DedicatedServer/Pug.Other:Manager:EarlyInit:83`), a
 `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]`
 (`Pug.Other:Manager:EarlyInit:1` client,
-`DedicatedServer/Pug.Other:Manager:EarlyInit:1` server) and therefore runs
-*before* any scene `Awake`. The other, the MonoBehaviour `Update()` the
-derivation actually means, is at `Pug.Other:ModManager:Update:8` (server
-`DedicatedServer/Pug.Other:ModManager:Update:8`). The lifecycle rule never
-applies to the first path, so it cannot settle the ordering. Nor is the hosting
-side "menu-triggered" as a contrast: the client's own world-creating `StartEcs`
-(`Pug.Other:SceneHandler:Awake:38`) sits in `SceneHandler` too, and the menu
-path (`RadicalJoinGameMenu.Join`, `Pug.Other:RadicalJoinGameMenu:Join:10`)
-passes `worldId: -1` and creates no ServerWorld at all.
+`DedicatedServer/Pug.Other:Manager:EarlyInit:1` server) that runs *before* any
+scene `Awake` by Unity's documented load order — but no `Init()` comes out of
+it: `Loader.Update` dispatches `Init()` before it reloads
+(`PugMod.Loader:Loader:Update:3`), and at that point no mod has been loaded yet.
+This file used to name that path as what defeats the derivation, which it cannot
+be. What defeats it is the rule's reach. The other path, the MonoBehaviour
+`Update()` the derivation actually means, is at `Pug.Other:ModManager:Update:8`
+(server `DedicatedServer/Pug.Other:ModManager:Update:8`), and Unity orders
+`Awake` before `Update` only among the objects of one scene load — not against
+an `Update` that has been running on frames before that scene loaded. On a
+client every frame of the title screen and the menus is one, and the client's
+`Init()` comes from such a frame: the counter [below](#the-pass-was-load-bearing-through-12--measured-not-assumed) reads `0/6` there, no game
+world yet. Nor is the hosting side "menu-triggered" as a contrast: the client's
+own world-creating `StartEcs` (`Pug.Other:SceneHandler:Awake:38`) sits in
+`SceneHandler` too, and the menu path (`RadicalJoinGameMenu.Join`,
+`Pug.Other:RadicalJoinGameMenu:Join:10`) passes `worldId: -1` and creates no
+ServerWorld at all.
 
 Written down because the wrong derivation was published into a pull request
 before a review caught it: three earlier passes had flagged the flat "the order
 is reversed" phrasing as unsupported, and the response was to invent a mechanism
 rather than to mark the claim as observed. A false mechanism is worse than an
 honest measurement — the measurement invites verification, the mechanism invites
-trust. State the ordering as measured; it is.
+trust. State the 1.2 ordering as measured, because it is; state the 1.3
+server's as derived only with the chain that derives it, below, so that every
+link can be checked.
+
+### What the 1.3 server code forces
+
+On a 1.3 dedicated server, every mod loaded at start has run `IMod.Init()`
+before `StartEcs` takes its snapshot — and that follows from the code, link by
+link, not from the two logs alone:
+
+1. `Manager.EarlyInit` runs `AfterAssembliesLoaded`
+   (`DedicatedServer/Pug.Other:Manager:EarlyInit:1`), which by Unity's
+   documented load order is ahead of every scene's `Awake`. It registers the
+   `SideLoader` as the server's one mod source — none at all under `-safemode`
+   (`DedicatedServer/Pug.Other:Manager:EarlyInit:73`) — and initialises it
+   (`DedicatedServer/Pug.Other:Manager:EarlyInit:80`). The side-loader's own
+   `Init()` — not a mod's — scans the mods directory there and then
+   (`DedicatedServer/PugMod.Loader:SideLoader:Init:4`), and each mod it finds
+   goes through `AddMod`, which sets `_needsReload`
+   (`DedicatedServer/PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):18`).
+   That scan is the server's only one: the platform list `Manager` hands on is
+   filled and never read again, in either tree.
+2. The `Integration.Instance.Update()` that ends `EarlyInit`
+   (`DedicatedServer/Pug.Other:Manager:EarlyInit:83`) reloads at once, because
+   the wait it compares against one second starts at infinity
+   (`DedicatedServer/PugMod.Loader:Loader:_timeWaitingForReload:1`). `Reload()`
+   clears `_needsReload` before it loads anything, then compiles and loads
+   synchronously and registers each loaded mod's handlers
+   (`DedicatedServer/PugMod.Loader:Loader:Reload:14`,
+   `DedicatedServer/PugMod.Loader:Loader:Reload:107`); a mod that fails to load
+   fails alone.
+3. `Loader.Update` dispatches `Init()` *before* it reloads
+   (`DedicatedServer/PugMod.Loader:Loader:Update:3`), so those mods get their
+   `Init()` from the next `Integration.Instance.Update()` — a
+   `ModManager.Update` frame, or at the latest `StartEcs`'s own call
+   (`DedicatedServer/Pug.Other:ECSManager:StartEcs:38`), which precedes the
+   synchronous drain (`DedicatedServer/Pug.Other:ECSManager:StartEcs:39-42`)
+   whose callback runs `ResetWorlds` and `AddWorld`
+   (`DedicatedServer/Pug.Other:ECSManager:StartEcs:27`,
+   `DedicatedServer/Pug.Other:ECSManager:StartEcs:30`).
+
+What this does not derive is the finer order the table shows, `Init()` *after*
+the ServerWorld exists. That holds only while no `ModManager.Update` frame falls
+between `EarlyInit` and `StartEcs`, and it is measured: in both server logs
+read, none did. And none of it is promised — not by the SDK, not by the loader;
+it is how the 1.3 game code runs, which is why [the fix](#the-fix) stays unconditional.
 
 ### The fix
 
@@ -440,22 +552,26 @@ public void Init()
 ```
 
 `World.All` is sandbox-legal (`safetyCheck=True` on both client and server, on
-1.2.1.5 and again in the 1.3.0.5 server log). The pass is harmless in the client
-ordering, but not because of the `HashSet` behind `AddWorld`: at `Init()` time on
-a client, `World.All` holds six leftover conversion worlds and neither world
-`StartEcs` will later arm (`Pug.Other:ECSManager:StartEcs:36-38`), so the pass touches a
-different set altogether. It is harmless because `AddWorld` inserts a handle
-only for a world that actually contains the system, and an entry for a world
-the system never updates in is never matched — while one for a world it does
-update in un-Bursts it there too, which is the point. On 1.3 the question is
-moot on both builds whenever the pass runs before the conversion callback: that
-callback's `ResetWorlds` (above) wipes it and re-arms `_allWorlds` itself.
+1.2.1.5, again in the 1.3.0.5 server log, and on 1.3.1.3 — whose member-list
+pass is new — in a client log of 2026-12-18 and a server log of 2026-12-17,
+every mod of this family that carries the pass among them). The pass is harmless
+in the client ordering, but not because of the `HashSet` behind `AddWorld`: at
+`Init()` time on a client, `World.All` holds six leftover conversion worlds and
+neither world `StartEcs` will later arm (`Pug.Other:ECSManager:StartEcs:36-38`),
+so the pass touches a different set altogether. It is harmless because
+`AddWorld` inserts a handle only for a world that actually contains the system,
+and an entry for a world the system never updates in is never matched — while
+one for a world it does update in un-Bursts it there too, which is the point. On
+1.3 the question is moot on both builds whenever the pass runs before the
+conversion callback: that callback's `ResetWorlds` (above) wipes it and re-arms
+`_allWorlds` itself.
 
 **Write it unconditionally, and note that the reason is stronger than "the extra
 pass is harmless".** Nothing in the SDK pins the ordering down: `AddWorld` and
 `DisableBurstForSystem*` carry no doc comment, attribute or contract of any kind
-about call order, and the client/server split above is a log measurement, not an
-API guarantee — one that has already changed once, between 1.2 and 1.3.
+about call order, and the client/server split above is game behaviour —
+measured, and on the 1.3 server derived from its code — not an API guarantee,
+and it has already changed once, between 1.2 and 1.3.
 Branching on the build would therefore rest on an ordering the SDK never
 promised — the unconditional pass holds whichever one runs first, and keeps a
 mod that is still tagged for 1.2 working there. Prefer that argument over the
@@ -489,6 +605,9 @@ there is not forbidden — merely not something an ordinary server run does.
 *and* server: `TypeManager` is not initialised that early, so
 `TypeManager.IsSystemType` throws `NullReferenceException` out of
 `DisableBurstForSystemInternal` and the registration never happens at all.
+That is measured; Pugstorm's SDK sample says the same in a comment on its own
+`EarlyInit` ("Can't call BurstDisabler here since we are missing some necessary
+type initialization at this point").
 
 ### The pass was load-bearing through 1.2 — measured, not assumed
 
@@ -503,9 +622,10 @@ Dedicated Server  armed by this pass in  1/12 live world(s)
 
 Both lines are **measured**, on game version `1.2.1.5-8be0`: the client one is
 recorded beside the counter in `reusable-cattle-box` (and re-read on 1.3.0.2,
-unchanged), the server one in that mod's notes from 2026-08-22. The 1.3.0.5
-server log of 2026-10-08 reads `1/12` as well — the same number with a
-different meaning, below. The mod count does not colour the result — the counter tests
+unchanged), the server one in that mod's notes from 2026-08-22. On 1.3 the
+server logs read `1/12` as well — 1.3.0.5 on 2026-10-08, 1.3.1.3 on 2026-12-17
+— the same number with a different meaning, below; a 1.3.1.3 client log of
+2026-12-18 still reads `0/6`. The mod count does not colour the result — the counter tests
 `world.GetExistingSystem(typeof(EquipmentUpdateSystem)) != SystemHandle.Null`,
 which is a property of the world rather than of anyone's Burst registration, so
 another mod un-Bursting the same system cannot inflate it.
@@ -514,7 +634,7 @@ What the counter shows is that a world containing the system already existed
 when `Init()` ran — not by itself who armed it. On the 1.2 server, together with
 the ordering in the table above, that is the load-bearing case: `StartEcs`'s own
 call to `AddWorld` had already taken its snapshot, so the manual pass was the
-only thing that armed that world. On the 1.3.0.5 server the same `1/12` means
+only thing that armed that world. On the 1.3 servers the same `1/12` means
 `Init()` now runs after `CreateServerWorld` but before the conversion, whose
 callback then resets the set and arms the ServerWorld itself — the manual pass
 still runs, and is overwritten.
@@ -531,10 +651,12 @@ count says nothing about health at registration time**, so do not build a
 self-check on it; check after the worlds you actually depend on exist. One thing
 *is* worth reading from `Init()`, and it is not a count: `BurstDisabler` logs
 `system X is already registered`
-(`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:38`) when a
-sibling mod un-Bursted the same system before you — the interference that makes
-a performance comparison meaningless a few sections above, and the one condition
-this early that a mod can actually act on.
+(`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemInternal:38`) when the
+same `ISystem` was registered before you — by a sibling mod, the interference
+that makes a performance comparison meaningless a few sections above and the one
+condition this early that a mod can actually act on, or by your own mod calling
+twice. A managed `SystemBase` registered twice logs nothing: its branch returns
+before that check.
 
 ### How the breakage presents itself
 
@@ -567,9 +689,10 @@ Two variants worth recognising, both of which hide the problem further:
 - The system is declared `WorldSystemFilterFlags.ServerSimulation` only — so
   there is no client-side copy at all and the effect is completely dead.
 
-**The SDK's own documented example is the second variant.** Pugstorm's
-`BurstDisabler Example` page patches `SpawnEnvironmentObjectsInNewAreaSystem`,
-which is a `struct : ISystem` carrying
+**Pugstorm's documented example is the second variant.** The `BurstDisabler
+Example` page of their mod documentation (`code-examples/burstdisabler-example.md`
+in `Pugstorm/CoreKeeperModDocs`, read 2026-12-18) patches
+`SpawnEnvironmentObjectsInNewAreaSystem`, which is a `struct : ISystem` carrying
 `[WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation, …)]`
 (`WorldGen.EnvironmentalObjects:SpawnEnvironmentObjectsInNewAreaSystem:2-5`) —
 so it is on the trap's `ISystem` path *and* has no client-side copy. That
@@ -577,10 +700,14 @@ example works when the player hosts (the hosting process runs a server world of
 its own) and, as written in that example with no `AddWorld` pass, did nothing on
 a 1.2 dedicated server. Useful as the canonical instance, and as a reminder that
 the official docs are not a counter-argument to any of this: they simply do not
-cover the case.
+cover the case. The sample bundled in the SDK package is a different case: it
+registers the managed `LegacySpawnEnvironmentObjectInNewAreaSystem`, on which
+the trap does not arise, and `EquipmentUpdateSystem`, with no `AddWorld` pass
+either.
 
-Anything server-authoritative is in the blast radius: XP and skill grants,
-durability, pet levelling, world simulation.
+Anything server-authoritative that a Burst-registered `ISystem` carries is in
+the blast radius — XP and skill grants, durability, pet levelling, world
+simulation.
 
 ### Proving a patch is live on the server
 
@@ -631,14 +758,22 @@ open for anything a mod marks `[BurstCompile]`.
   and compiles the lot with Roslyn (`PugMod.Loader:Loader:LoadScripts:61`),
   producing a managed assembly.
 - **An `ISystem` in a mod's source is registered with Burst switched off.**
-  `AddEntitySystems` wraps each lifecycle method in a `DynamicMethod`
+  `AddEntitySystems` wraps each lifecycle method it finds in a `DynamicMethod`
   (`PugMod.Loader:SystemMethodWrapper:SystemMethodWrapper:3`) and registers the
-  wrappers with `burstCompileBits` 0 (`PugMod.Loader:Loader:AddEntitySystems:28`).
-  Where Entities asks for the system's Burst function pointer, `SelectBurstFn`
-  finds none and hands out a pointer onto a managed delegate instead — one that
-  also catches and logs any exception the method throws
-  (`Unity.Entities:58169-58189`). An `ISystem` in a precompiled DLL is not
-  covered by this: `AddEntitySystems` runs only for compiled scripts.
+  wrappers with `burstCompileBits` 0
+  (`PugMod.Loader:Loader:AddEntitySystems:28`). It finds only public methods
+  with the exact `void (ref SystemState)` signature
+  (`PugMod.Loader:Loader:AddEntitySystems:12`,
+  `PugMod.Loader:Loader:AddEntitySystems:17-20`), so an explicitly implemented
+  `ISystem.OnUpdate`, which is not public, is not wrapped at all. Where Entities
+  asks for the system's Burst function pointer, `SelectBurstFn` finds none and
+  hands out a pointer onto a managed delegate instead — one that, on that Burst
+  dispatch route, also catches and logs any exception the method throws
+  (`Unity.Entities:58169-58189`). The delegates for calls the engine makes from
+  managed code are built by `SelectManagedFn` from the raw method, with no such
+  catch (`Unity.Entities:58148-58166`), so an exception there — out of
+  `OnCreate`, say — propagates. An `ISystem` in a precompiled DLL is not covered
+  by any of this: `AddEntitySystems` runs only for compiled scripts.
 - **A native library in `Libraries/` cannot be loaded.** `ModBuilder.BuildLibraries`
   copies any `.dll`, and the loader treats each one as a managed assembly
   (`PugMod.Loader:Loader:LoadDll:29`); one it cannot load fails the whole mod.
@@ -673,12 +808,18 @@ of a 1.3.0.6 client under CrossOver shows mods that use it compiling with
 the rarer case of a managed system class carrying it (EternalOreBoulders does).
 For jobs, the loader's `JobsPatch` (`PugMod.Loader:Loader:LoadScripts:78`),
 which invokes the job producer's `EarlyJobInit<TJob>` for each mod job type, is
-where to start looking.
+where to start looking. The game's own Harmony finalizer on
+`BurstCompiler.Compile` ([the dispatch chain](#why-a-burst-compiled-onupdate-cannot-be-intercepted)) bears on it too: it
+substitutes a managed-delegate pointer for a function Burst fails to compile,
+logging `…; trying fallback` when it does — whether a mod's `[BurstCompile]`
+code ever reaches that overload is part of the same open question.
 
 In practice the cost of a mod's source-compiled `ISystem` is speed: it runs
 managed where most of the game's `ISystem`s run Bursted — not all of them; some
-are registered with `burstCompileBits` 0 too, and every `SystemBase` runs
-managed either way. Where that cost would show is **unverified**, never measured
+are registered with `burstCompileBits` 0 too, and a `SystemBase`'s own methods
+run managed either way, though not necessarily the jobs its `Entities.ForEach`
+generates: `AttackSystem`'s runs through a `$BurstDirectCall`
+(`Pug.Other:12990`). Where that cost would show is **unverified**, never measured
 here; a system of the mod's own iterating many entities every frame is the
 likely place, and [the performance rule](#the-performance-rule) applies there first. The upside is the
 mirror image of this chapter's opening problem: no `BurstDisabler` is needed to
@@ -724,7 +865,7 @@ Whether CK has further hooks of this kind is **unverified** — no survey was ma
 — but checking the decompile for a public delegate field on the type you were
 about to patch is cheap.
 
-### `in`/`ref` parameters need `argumentVariations`
+### `in`/`ref` parameters named by type need `argumentVariations`
 
 A patch that names its target's argument types, one of them an `in` parameter —
 by-ref, written `in A` in the decompiled C# and rendered `A&` in Harmony's own
@@ -736,6 +877,14 @@ EquipmentUpdateAspect equipmentUpdateAspect`
 sandbox-compiles fine (`safetyCheck=True`); only the bind fails. That
 distinguishes it cleanly from the Burst case, which binds and stays silent.
 
+**Naming the method alone avoids all of it.** `[HarmonyPatch(typeof(X), "M")]`,
+with no argument types, binds a by-ref target as long as the name is unique on
+that type — which is how every `OnUpdate(ref SystemState)` patch in this family
+binds, and Pugstorm's own `BurstDisabler Example` too. `argumentVariations` is
+the price of naming the types, which an overloaded name forces; the example
+below names them for illustration, although `PlaceObjectSlot` declares only one
+`PlaceItem` ([below](#not-everything-needs-burstdisabler)).
+
 The bind is not the only casualty, though. That exception propagates out of the
 loader's `PatchAll`, so the patch classes it had not reached yet are abandoned
 with it — see [what a throw costs](mod-anatomy.md#harmony-patches-are-auto-discovered).
@@ -746,7 +895,11 @@ with it — see [what a throw costs](mod-anatomy.md#harmony-patches-are-auto-dis
 <name>, got exception` plus the exception, and returns normally; the load
 continues from there. So the mod appears in the mod list, its assembly is
 registered, and an unknown number of its patches simply are not there — a single
-logged line between a working mod and a half-patched one.
+logged line between a working mod and a half-patched one. It is not the only
+such exit: when the loader's own patch-target check refuses a type an attribute
+names, `Patch` returns `false` and the loader logs `mod <name>: patching failed`
+(`PugMod.Loader:Loader:HarmonyPatchAssembly:5-14`), none of the mod's patches
+are applied, and the mod goes on loading in that case too ([the patch-target check](sandbox.md#harmony-attributes-are-exempt--hook-bodies-are-not)).
 
 Add the variations array, `ArgumentType.Ref` for each `in`/`ref` parameter
 (`ArgumentType.Out` for `out`) and `ArgumentType.Normal` for each by-value one:
@@ -769,19 +922,22 @@ not the only one**, so do not read this as "use a different `HarmonyLib` helper
 instead": the deny list names fifteen `HarmonyLib.*` types, `Harmony` itself,
 `Traverse`, `PatchProcessor`, `Transpilers` and `ReversePatcher` among them, so
 a manual `new Harmony(...).Patch(...)` hits the next wall rather than a way
-round. The `[HarmonyPatch(typeof(X), nameof(X.Y))]` attribute form is fine,
-because that reflection runs inside trusted `0Harmony.dll`. Details in [sandbox rules](sandbox.md).
+round. The `[HarmonyPatch(typeof(X), nameof(X.Y))]` attribute form passes the
+verifier, because that reflection runs inside trusted `0Harmony.dll` — though
+the loader still checks the type it names against its own patch-target rules.
+Details in [sandbox rules](sandbox.md#harmony-attributes-are-exempt--hook-bodies-are-not).
 
-Two ways round exist, and neither solves this problem. A mod that runs with
-`skipSafetyChecks: true` — side-loaded, or listed with the `Script (Elevated
-Access)` tag, since the mod.io and Workshop loaders reset the flag otherwise —
-has no sandbox and can call `AccessTools` and `new Harmony` directly —
-`AutoTarget` does both — at the cost described in [sandbox rules](sandbox.md).
-And CoreLib, sandboxed when it comes from mod.io, applies patch classes on
-demand through the loader's `API.ModLoader.ApplyHarmonyPatch` — which hands one
-`[HarmonyPatch]` class to the same patcher the auto-discovery uses
-(`PugMod.Loader`'s `HarmonyPatchType`), so the target is still named by the
-attribute and a by-ref one still needs `argumentVariations`.
+Two ways round the sandbox exist; only the first removes the need for
+`argumentVariations`, and at a price. A mod that runs with `skipSafetyChecks:
+true` — side-loaded, or listed with the `Script (Elevated Access)` tag, since
+the mod.io and Workshop loaders reset the flag otherwise — has no sandbox and
+can call `AccessTools` and `new Harmony` directly — `AutoTarget` does both — at
+the cost described in [sandbox rules](sandbox.md). And CoreLib, sandboxed when it comes from
+mod.io, applies patch classes on demand through the loader's
+`API.ModLoader.ApplyHarmonyPatch` — which hands one `[HarmonyPatch]` class to
+the same patcher the auto-discovery uses (`PugMod.Loader`'s `HarmonyPatchType`),
+so the target is still named by the attribute, and a by-ref one named with its
+argument types still needs `argumentVariations`.
 
 ### Not everything needs `BurstDisabler`
 
@@ -846,8 +1002,13 @@ needless `DisableBurstForSystemAndJobs` is not free.
 ### A postfix on an input-driven method fires per input tick
 
 `PlaceItem`'s postfix runs after *every* call, including every early return — no
-valid placement spot, cooldown, and so on. While the player **holds the place
-button down** on a placeable item, that is roughly one call per input tick.
+valid placement spot, the tile-placement timer, and so on. While the player
+**holds the place button down** on a placeable item, that is roughly one call
+per input tick — except while the item's own cooldown runs: a committed
+placement starts it, 0.25 s or 0.15 s in god mode
+(`Pug.Other:PlaceObjectSlot:PlaceItem:51-52`), and the job skips the whole slot
+dispatch until it ends
+(`Pug.Other:EquipmentUpdateSystem.UpdateJob:Execute(EquipmentUpdateAspect, …):23-24`).
 
 **Correction: it is not called while the item is merely equipped.** The call
 site guards it twice before entering
@@ -859,15 +1020,15 @@ if (!secondInteractHeld) return false;
 if (hasItemInMouse)      return false;
 ```
 
-so the button, not the equipped item, is what drives the rate. What the method
-does protect **internally** is everything past that: five further guards are
-early returns inside the body rather than conditions at the call site, and a
-prefix runs ahead of all five.
+so the button and the item's cooldown, not the equipped item as such, are what
+drive the rate. What the method does protect **internally** is everything past
+that: five further guards are early returns inside the body rather than
+conditions at the call site, and a prefix runs ahead of all five.
 
 | Guard | Location |
 |---|---|
 | `if (!valueRW.canPlaceObject) return;` | `Pug.Other:PlaceObjectSlot:PlaceItem:4` |
-| `CanPlaceItem` → `tilePlacementTimer` (0.65 s in this build) — **not a pure guard**: it stops the timer for a non-tile prefab (`Pug.Other:PlaceObjectSlot:CanPlaceItem:6`) and starts it on the success path (`Pug.Other:PlaceObjectSlot:CanPlaceItem:23`), so a prefix returning `false` suppresses those writes too | call `Pug.Other:PlaceObjectSlot:PlaceItem:14`, declaration `Pug.Other:PlaceObjectSlot:CanPlaceItem:1`, timer logic `Pug.Other:PlaceObjectSlot:CanPlaceItem:6-23` |
+| `CanPlaceItem` → `tilePlacementTimer` (0.65 s in 1.3.1.3) — **not a pure guard**: it stops the timer for a non-tile prefab (`Pug.Other:PlaceObjectSlot:CanPlaceItem:6`) and starts it on the success path (`Pug.Other:PlaceObjectSlot:CanPlaceItem:23`), so a prefix returning `false` suppresses those writes too | call `Pug.Other:PlaceObjectSlot:PlaceItem:14`, declaration `Pug.Other:PlaceObjectSlot:CanPlaceItem:1`, timer logic `Pug.Other:PlaceObjectSlot:CanPlaceItem:6-23` |
 | `timeSincePlaced.isRunning && … < 1f && pos == positionLastPlacedAt` | `Pug.Other:PlaceObjectSlot:PlaceItem:19` |
 | `PlayerController.CanConsumeEntityInSlot` | `Pug.Other:PlaceObjectSlot:PlaceItem:31` |
 | Creative / `ObjectType.PlaceablePrefab` check | `Pug.Other:PlaceObjectSlot:PlaceItem:35` |
@@ -898,12 +1059,16 @@ placeable.
 Any side effect gated only on item identity over-fires massively. Gate instead
 on a signal that the placement actually **committed**: the `PlaceObject`
 player-state push for any placeable, a *completed* `AddTile` when you
-specifically mean tiles, or the consume branch being taken. The postfix firing
-is not that signal — and neither is entering `AddTile`, which outside creative
-mode queues nothing for tileset 2 anywhere, and nothing for any other tileset at
-the four positions `(0,0)`, `(0,1)`, `(-1,1)` and `(1,1)` unless the tile is a
-`roofHole` (`Pug.Other:EntityUtility:AddTile:8`). Through 1.2 it also returned
-early, with an error, for a `tileSet` outside `0..74`; 1.3 dropped that check.
+specifically mean tiles, or the consume branch being taken. One error path
+follows the push: a non-tile prefab with no `ObjectPropertiesCD` logs `tried to
+place an item without object properties` and returns with nothing consumed
+(`Pug.Other:PlaceObjectSlot:PlaceItem:72-75`), so there the push is not a
+commit. The postfix firing is not that signal — and neither is entering
+`AddTile`, which outside creative mode queues nothing for tileset 2 anywhere,
+and nothing for any other tileset at the four positions `(0,0)`, `(0,1)`,
+`(-1,1)` and `(1,1)` unless the tile is a `roofHole`
+(`Pug.Other:EntityUtility:AddTile:8`). Through 1.2 it also returned early, with
+an error, for a `tileSet` outside `0..74`; 1.3 dropped that check.
 
 This generalises to every equipment/input path in CK: assume the method is
 polled, and find the commit point.
@@ -912,11 +1077,16 @@ polled, and find the commit point.
 
 A prefix returning `false` in someone else's mod erases your patch target
 wholesale. PlacementPlus (mod.io `3400322`) prefixes
-`PlaceObjectSlot.UpdateEquipment` and conditionally returns `false`, so vanilla's method and
-everything it calls — `PlaceItem` included — may be skipped for its users. It then
+`PlaceObjectSlot.UpdateEquipment` and conditionally returns `false`, so
+vanilla's method and everything it calls — `PlaceItem` included — may be skipped
+for its users. Its current build (`3400322_8291416`, read 2026-12-18) has a
+second way to skip it that involves no patch at all: on a server, an `ISystem`
+of its own updating just before `EquipmentUpdateSystem`
+(`VanillaPlacementSuppressSystem`) takes vanilla placement out of the dispatch
+whenever its own server prefix is not alive. Behind the prefix, PlacementPlus
 drives its own placement logic, calls `EntityUtility.AddTile` itself to queue
-tiles, and consumes the item through a separate, batched call — not at the
-point that looks like the consume.
+tiles, and consumes the item through a separate, batched call — not at the point
+that looks like the consume.
 
 **"Works on its own" is not a definition of "works".** Design against the mod
 population your mod actually runs beside, and *measure* the interaction rather
@@ -975,13 +1145,13 @@ blocking the call costs the player their item for nothing.
 `AddTile`'s parameters carry no player or inventory context. Get that from a
 prefix on `UpdateEquipment` marked `[HarmonyPriority(Priority.First)]` — then do
 the actual work in the `AddTile` prefix. **The priority orders your prefix, it
-does not rescue it:** a foreign prefix returning `false` does not suppress
-later prefixes at all. `WritePrefixes` iterates every prefix and ANDs each
-result into `__runOriginal`, emitting the skip only after the loop
-(`0Harmony:10287-10323`), so yours runs whatever its priority. What the priority
-buys is seeing the state *before* the foreign prefix has altered it, and the
-matching **postfix runs even when a prefix returned `false`**. One
-code path then serves both the vanilla and the modded world.
+does not rescue it:** a foreign prefix returning `false` does not suppress later
+prefixes at all. `WritePrefixes` iterates every prefix and ANDs each result into
+`__runOriginal`, emitting the skip only after the loop
+(`0Harmony:HarmonyManipulator:WritePrefixes:22-58`), so yours runs whatever its
+priority. What the priority buys is seeing the state *before* the foreign prefix
+has altered it, and the matching **postfix runs even when a prefix returned
+`false`**. One code path then serves both the vanilla and the modded world.
 
 Recorded as an observation, not a rule: **while a foreign prefix sat on the
 method, our own prefix on it fired without `BurstDisabler`** — and went quiet
@@ -1113,10 +1283,12 @@ correlation problem it was written for — knowing *which* character just
 deserialised is not the same question as whether `CharacterGuidCD` can be read
 at all.
 
-Nothing in the hook bodies violates the sandbox: only value-type parameters
-(`int id`), a public `string` field on a class that appears on no deny list, and
-the mod's own statics. The `[HarmonyPatch(typeof(SaveManager), …)]` attribute is
-legal regardless — the verifier reads no attributes at all (see [the load-time sandbox](sandbox.md#harmony-attributes-are-exempt--hook-bodies-are-not)).
+Nothing in the hook bodies violates the sandbox: parameters typed `int` and
+`CharacterData` — a class on no deny list, read only for its public `string`
+field — and the mod's own statics. The `[HarmonyPatch(typeof(SaveManager), …)]`
+attribute passes the verifier, which reads no attributes at all, and the
+loader's separate patch-target check accepts `SaveManager`, a `Pug.Other` type
+with no `[DisallowPatching]` (see [the load-time sandbox](sandbox.md#harmony-attributes-are-exempt--hook-bodies-are-not)).
 
 **Preconditions — verify all three in the decompile before committing to this:**
 
@@ -1194,8 +1366,9 @@ rather than as one demonstrated here.
 
 A very common shape: a managed-looking producer method computes an amount, an
 ECS component carries it, and a Burst system applies it. **Do not patch the
-producer** — its callers are themselves Burst-compiled sim code and bypass your
-IL patch entirely.
+producer** — its callers are mostly Burst-compiled sim code and bypass your IL
+patch entirely; a prefix there sees only the managed few (for `AddSkill`, one
+command path, [below](#worked-example--xp-grants)).
 
 Instead:
 
@@ -1222,7 +1395,7 @@ Two XP choke points fit this shape:
 | Track | Producer | Component | Burst consumer |
 |---|---|---|---|
 | Player skill XP | `PlayerController.AddSkill(Entity, SkillID, float amount, EntityCommandBuffer, bool isServer)` (`Pug.Other:PlayerController:AddSkill:1`) — the sole creator of the component, only `if (isServer)` | `AddSkillValueCD : IComponentData` (`float amount`; `int` until 1.2) | `AddSkillValueSystem` (adds `amount` to `SkillProgressBuffer.progressValue`, moves the whole part into `SkillBuffer.Value`, keeps the remainder; only that transfer is guarded `levelFromSkill < maxSkillLevel`) |
-| Pet XP, when the **pet** lands the hit | `PetExtensions.GetExperienceFromDamage(dmg) = clamp(dmg / 20, 1, 250)`, appended by `AttackSystem.CheckForHit` (`Pug.Other:Helper:CheckForHit:475`) | `AddPetExperienceBuffer : IBufferElementData` | `PetHandlerSystem` (`pet.objectData.amount += amount`, guarded `!IsAtMaxLevel`) |
+| Pet XP from a hit `AttackSystem` processes | `PetExtensions.GetExperienceFromDamage(dmg) = clamp(dmg / 20, 1, 250)`, appended by `AttackSystem.CheckForHit` (`Pug.Other:Helper:CheckForHit:475`) to the attack's pet owner — or, for an attack with none that a player owns, to that player's active pet (`Pug.Other:Helper:CheckForHit:468-471`) | `AddPetExperienceBuffer : IBufferElementData` | `PetHandlerSystem` (`pet.objectData.amount += amount`, guarded `!IsAtMaxLevel`) |
 
 **Skill XP is fractional since 1.3, so scale it as a float.** Until 1.2 the
 amount was an `int`; 1.3 made it a `float` and added the `SkillProgressBuffer`
@@ -1257,7 +1430,9 @@ entirely. It has two callers, and neither is covered by a prefix on
 
 - `PlayerController.AttemptToDealDamageToEnemy`
   (`Pug.Other:PlayerController:AttemptToDealDamageToEnemy:133`) — XP for damage
-  the **player** deals, using the same `GetExperienceFromDamage` formula.
+  the player deals through `PlayerAttackAspect`, its own attack, using the same
+  `GetExperienceFromDamage` formula. A hit `AttackSystem` processes for an
+  attack the player owns takes the buffer route in the table instead.
 - `Pug.Other:EvaluateConsumeResultJob:Execute(Entity, …):14` — **pet candy**,
   `xpIncrease = petCandyGivesMuchXp ? 100000 : componentData.xp`, which is XP
   with no damage anywhere in it.
@@ -1275,14 +1450,16 @@ have made them 2500. So the second route is not a theoretical branch: it
 delivers XP that a consumer-side patch neither sees nor scales.
 
 The session mixed player damage and pet candy, and the amount itself tells the
-two callers apart. The common `PetCandyEntity` is authored at `xp: 50`
-(`Resources/Assets/GameObject/PetCandyEntity.prefab:125`; the rare and epic
-tiers carry 500 and 5000), so candy produces that number by design. The damage
-caller would have needed a single player hit of 1000-1019 after reduction to
-reach exactly 50 through `clamp(dmg / 20, 1, 250)`. How hard the player hit in
-that session was not recorded — the pet's own grants, about six raw XP each,
-describe the pet's hits, not the player's — so the case for candy rests on the
-exact match with its authored amount, not on a log line that named the caller.
+two callers apart. The common `PetCandyEntity` is authored at `xp: 50` — in the
+1.3.1.3 assets (`Resources/Assets/GameObject/PetCandyEntity.prefab:125`) and in
+the 1.2.1.5 ones the session ran on, read from an archived extraction of that
+build; the rare and epic tiers carry 500 and 5000 in both — so candy produces
+that number by design. The damage caller would have needed a single player hit of 1000-1019
+after reduction to reach exactly 50 through `clamp(dmg / 20, 1, 250)`. How hard
+the player hit in that session was not recorded — the pet's own grants, about
+six raw XP each, describe the pet's hits, not the player's — so the case for
+candy rests on the exact match with its authored amount, not on a log line that
+named the caller.
 
 **Neither of those two callers fires a plain prefix either, for the same reason
 a prefix on `PetHandlerSystem` needs `BurstDisabler`:** both run inside Burst.
@@ -1291,9 +1468,10 @@ sits inside a Bursted `IJobEntity`, and `AttemptToDealDamageToEnemy`
 (`Pug.Other:PlayerController:AttemptToDealDamageToEnemy:1`) is reached from the
 Burst sim path [above](#how-the-breakage-presents-itself). Un-Bursting the enclosing system or job is the route that
 reaches `PetHandlerSystem` in the consumer recipe; whether it reaches these two
-is **unverified**, since nobody has tried; binding the latter additionally needs
-`argumentVariations`, being a `private static bool` that takes `in` aspects and
-`NativeArray`s. When a value is written by several paths and some of them are
+is **unverified**, since nobody has tried. Binding the latter by name needs
+nothing more — the name is unique on `PlayerController` — while naming its
+parameter types would need `argumentVariations` for its three `in` aspects and
+its four `out` parameters. When a value is written by several paths and some of them are
 Burst, a prefix on the managed ones sees only those, and its silence looks like
 absence.
 
@@ -1313,8 +1491,8 @@ the instrument itself. This is derived from the code above and from what the
 purpose: whether it separates the two callers above in practice is
 **unverified**.
 
-Every skill funnels through `AddSkill` — Mining (a fixed `1f` per hit since
-1.3), Melee, Range and Magic via `AddCombatSkillByCooldown`
+Every skill's XP grants funnel through `AddSkill` — Mining (a fixed one point
+per hit, `1f` since 1.3), Melee, Range and Magic via `AddCombatSkillByCooldown`
 (`Pug.Other:PlayerController:AddCombatSkillByCooldown:1`; until 1.2 combat
 passed the attack's `skillMultiplier` instead), Fishing, Crafting, Cooking,
 Gardening, Running, Vitality, Summoning, Explosives. Its callers include
@@ -1322,7 +1500,12 @@ Gardening, Running, Vitality, Summoning, Explosives. Its callers include
 that is precisely why patching `AddSkill` itself does not work. Not every caller
 is: a managed `ServerSystem` command path calls it too
 (`Pug.Other:ServerSystem:OnUpdate:282`), so a prefix there fires for that path
-alone.
+alone. A skill level set outright bypasses `AddSkill` altogether:
+`PlayerController.SetSkillLevel` writes the value through a server command
+(`Pug.Other:PlayerController:SetSkillLevel:4`) — the role perk's starting skill
+is set that way at spawn
+(`Pug.Other:PlayerController:InitInventoryCraftingAndEquipment:42`) — and no XP
+multiplier applies there.
 
 Both component types are declared in `Pug.ECS.Components` but sit in the
 **global namespace**; the systems live in `Pug.Other`. Neither needs a `using`
@@ -1410,16 +1593,20 @@ helper methods can be added freely.
 
 **Procedure — client.** Edit the `.g.cs` inside the mod.io cache
 (`…/Public/mod.io/5289/mods/<modId>_<modfileId>/Scripts/Generated/`), then
-restart the game. The loader reads every `.cs` from the mod's own directory
-(`PugMod.Loader:Loader:LoadScripts:33`), not from its extraction under `…/Temp/Pugstorm/Core
-Keeper/ModLoader/<ModName>/`, and deletes that extraction itself on each load
-(`PugMod.Loader:Loader:Load:12-14`) — so deleting it by hand, which this procedure used
-to require, matters only where that `Directory.Delete` fails, as it does on an
-unpatched Wine host ([platforms](platforms.md)). On a dedicated server there is nothing stale
-either way: the same line (`PugMod.Loader:Loader:Load:11` in both builds) extracts to
-`ModLoader/DedicatedServer/<fresh GUID>` there, a new directory per start. Leave
-the ZIP under `…/Temp/Pugstorm/Core Keeper/5289/` alone — mod.io tracks
-integrity and downloads through it.
+restart the game. The loader reads the mod's `.cs` files — those its manifest
+lists, below — from the mod's own directory
+(`PugMod.Loader:Loader:LoadScripts:33`), not from its extraction under
+`…/Temp/Pugstorm/Core Keeper/ModLoader/<ModName>/`, and deletes that extraction
+itself on each load (`PugMod.Loader:Loader:Load:12-14`) — so deleting it by
+hand, which this procedure used to require, matters only where that
+`Directory.Delete` fails, as it does on an unpatched Wine host ([platforms](platforms.md)). On a
+dedicated server there is nothing stale either way: the same line
+(`PugMod.Loader:Loader:Load:11` in both builds) extracts to
+`ModLoader/DedicatedServer/<fresh GUID>` there — a new directory per mod on
+every load, which nothing in the server's loader or game code deletes, so they
+accumulate. Leave the ZIP under `…/Temp/Pugstorm/Core Keeper/5289/` alone: the
+loader reads the extracted mod folder, not the ZIP, so an edit there gains
+nothing.
 
 **Syntax-check without Unity.** Copy the file into a scratch directory *without
 `.g` in the name* and run `dotnet csharpier check` on it. CSharpier silently
@@ -1430,8 +1617,8 @@ cascade and desynchronise *other* mods, not only yours — see [troubleshooting]
 **Two traps when instrumenting a third-party mod:**
 
 - **Do not press Mod.io in the in-game Mods screen while a newer release of that
-  mod exists.** The mod-management pass it enables installs the new modfile over
-  your edit; an up-to-date mod is left alone ([when that pass runs](mod-anatomy.md#the-in-game-mod-menu-and-when-modio-is-contacted)).
+  mod exists.** The mod-management pass it enables installs the new modfile,
+  which supersedes your edit; an up-to-date mod is left alone ([when that pass runs](mod-anatomy.md#the-in-game-mod-menu-and-when-modio-is-contacted)).
 - Every mod update installs a new `<modId>_<modfileId>` folder and your edit
   stays behind in the old one, so keep a backup of the original file **outside**
   the cache. A `.bak` inside would not be compiled — the loader compiles
@@ -1492,19 +1679,22 @@ the deny lists.
 
 ### Identifying an entity as a particular object
 
-**Trap: there is no per-object-type component.** Hunting the decompile for a
-`<Thing>CD` that marks one kind of object is the wrong search and will fail
-after a long detour. `EntityMonoBehaviourDataConverter.Convert`
+**Trap: most kinds of object have no component of their own.** A few do —
+`PetCandyCD`, `CattleCD`, `PortalCD` and `BossCD` among them — but hunting the
+decompile for a `<Thing>CD` that marks an arbitrary kind of object usually
+fails, after a long detour. `EntityMonoBehaviourDataConverter.Convert`
 (`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:1`) fills
 `ObjectTypeCD` and `ObjectDataCD` on *every* object entity, and those two carry
-the identity. Another goes on unconditionally beside them and is worth knowing
-before hand-rolling a category test: `ObjectCategoryTagsCD`
+the identity. Two more go on unconditionally beside them: `IsObjectCD`, a tag on
+any object entity and so the prefilter for a query over all of them
+(`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:19`), and — worth
+knowing before hand-rolling a category test — `ObjectCategoryTagsCD`
 (`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:26`), a `ulong
 tagsBitMask` with a `HasAnyMatches` helper, which is how the game asks "is this
-any of these kinds of thing" without an `objectID` list.
+any of these kinds of thing" without an `objectID` list. `ObjectTypeCD` itself
+is a single field (`Pug.ECS.Components:ObjectTypeCD:1-4`):
 
 ```csharp
-// Pug.ECS.Components:4065-4068
 public struct ObjectTypeCD : IComponentData, IQueryTypeParameter { public ObjectType Value; }
 ```
 
@@ -1521,16 +1711,15 @@ but it bites harder in CK than elsewhere, because practically every world entity
 carries the same identity components — so the query is almost never the filter.
 
 **Use an empty tag component as a chunk prefilter, never as an identity test.**
-`DiggableCD` is a null-byte tag:
+`DiggableCD` is a null-byte tag (`Pug.ECS.Components:DiggableCD:1-5`):
 
 ```csharp
-// Pug.ECS.Components:4687-4691
 [StructLayout(LayoutKind.Sequential, Size = 1)]
 [GhostComponent(PrefabType = GhostPrefabType.All)]
 public struct DiggableCD : IComponentData, IQueryTypeParameter { }
 ```
 
-It sits on everything a shovel can turn over — floor tiles, plants, dig spots —
+It sits on what a shovel turns over — floor tiles, plants and dig spots among it —
 which makes it worthless as an identity test and valuable in the query, where it
 excludes non-matching archetypes cheaply. The game disambiguates the same way,
 with `objectID ==` checks
@@ -1565,7 +1754,10 @@ per-entity component reads mattered.
 ### Hooking the save
 
 To persist mod state in lockstep with CK's own save, Harmony-postfix
-**`SaveManager.WriteCharacter(int saveId)`**. It is patchable: `SaveManager`
+**`SaveManager.WriteCharacter(int saveId)`** — in a client or hosting process.
+On a dedicated server that method only logs `Trying to write character as
+server` (`DedicatedServer/Pug.Other:SaveManager:WriteCharacter(int):1-4`):
+characters are the clients' files there. It is patchable: `SaveManager`
 lives in `Pug.Other`, inside the patch-target prefixes, and is on no deny list.
 
 **Name the overload — `nameof` alone is ambiguous here.** `SaveManager` declares
