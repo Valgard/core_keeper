@@ -713,14 +713,17 @@ simulation.
 
 Put a `Debug.Log` in the **static constructor** of the `[HarmonyPatch]` class.
 An explicit static ctor suppresses `beforefieldinit`, so it fires on the class's
-first use — which is the first `Prefix()` call **as long as nothing touches the
-class earlier**. A `[HarmonyPatch]` class that also holds a static field another
-patch reads, the shape [correlating private state](#correlating-private-state-across-two-methods) uses, runs its
+first use — for a class whose only Harmony members run with the target (prefix,
+postfix, finalizer), that is the first such call, **as long as nothing touches
+the class earlier**. A `[HarmonyPatch]` class that also holds a static field
+another patch reads, the shape [correlating private state](#correlating-private-state-across-two-methods) uses, runs its
 initialiser at that access instead, and the line then proves the class loaded
-rather than that the patch fired. Harmony's own `Prepare`, `TargetMethod(s)` and
-`Cleanup` hooks touch the class the same way, while the patch is being applied.
-Keep the probe class free of shared statics and of those hooks, and the line
-appearing in the *server* log is the proof you want.
+rather than that the patch fired. Harmony touches the class the same way while
+it applies the patch: through any `Prepare`, `TargetMethod(s)` or `Cleanup`
+hook, and through any transpiler, which it invokes at patch time
+(`0Harmony:ILManipulator:ApplyTranspilers:14`). Keep the probe class free of
+shared statics and of those members, and the line appearing in the *server* log
+is the proof you want.
 
 Two caveats make an absent line meaningless:
 
