@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from citation_notation import ASSEMBLY
 from citation_notation import FINDER
 
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -160,9 +161,7 @@ def split_links(lines):
 #
 # A citation with no location (`Assembly:Class:member`) is therefore not
 # reported, which matches `FINDER` not discovering those in prose either.
-SPLIT_CITATION = re.compile(
-    r"`(?:DedicatedServer/)?[A-Za-z][A-Za-z0-9_.]*:[^\s`][^`]*\n[^`]*:[1-9]\d*(?:-[1-9]\d*)?`"
-)
+SPLIT_CITATION = re.compile(r"`" + ASSEMBLY + r":[^\s`][^`]*\n[^`]*:[1-9]\d*(?:-[1-9]\d*)?`")
 
 
 def split_citations(lines):

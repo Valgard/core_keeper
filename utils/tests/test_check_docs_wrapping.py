@@ -447,6 +447,21 @@ class TestCitations:
 
         assert len(mod.split_citations(lines)) == 1
 
+    def test_a_split_citation_of_a_digit_led_assembly_is_reported(self):
+        """A broken `0Harmony:` citation is reported like any other.
+
+        `FINDER` refuses a newline by design, so this detector is the only check
+        that sees a broken citation at all -- and it carried the same
+        letter-first assembly pattern, which left a broken `0Harmony:` citation
+        visible to nothing.
+        """
+        lines = [
+            "the loop (`0Harmony:HarmonyManipulator:WritePrefixes(ILEmitter.Label,",
+            "bool):22-58`) runs every prefix.",
+        ]
+
+        assert len(mod.split_citations(lines)) == 1
+
     def test_a_citation_split_inside_a_blockquote_is_reported(self, tmp_path):
         """The paragraph walk never enters a blockquote, and the handbook has citations there.
 

@@ -178,6 +178,44 @@ def test_a_doc_to_doc_line_reference_is_not_a_citation():
     assert find("see `docs/ck/index.md:12`") == []
 
 
+def test_finds_a_citation_whose_assembly_name_starts_with_a_digit():
+    """`0Harmony` is a real assembly, and a letter-first pattern made it invisible.
+
+    Every `0Harmony:` citation in the handbook went unseen by the style
+    checker, the drift check and the anchoring tool alike -- none of them was
+    ever captured, and a green drift run said nothing about them (found
+    2026-12-18). Fails against an assembly pattern that requires a letter as
+    its first character.
+    """
+    cited = "0Harmony:HarmonyManipulator:WritePrefixes:22-58"
+    expected = Citation("0Harmony", "HarmonyManipulator", "WritePrefixes", 22, 58)
+    assert find(f"(`{cited}`)") == [(cited, expected)]
+
+
+def test_finds_a_citation_whose_assembly_name_carries_hyphens():
+    """`Assembly-CSharp-firstpass` is a real assembly name with two hyphens.
+
+    The decompile parity test covers this too, but skips wherever there is no
+    decompile; this one runs everywhere. Fails against an assembly pattern
+    without its hyphen-joined segments.
+    """
+    cited = "Assembly-CSharp-firstpass:1234"
+    assert find(f"(`{cited}`)") == [
+        (cited, Citation("Assembly-CSharp-firstpass", None, None, 1234, 1234))
+    ]
+
+
+def test_a_number_pair_is_not_a_citation():
+    """The boundary of the fix above: a leading digit is allowed only before a letter.
+
+    Opening the first character to any digit would read `1:1` (an aspect
+    ratio) as line 1 of an assembly named `1` -- a well-formed citation, so
+    `find` would return it, the drift check would fail on an assembly it
+    cannot resolve, and `anchor_citations` would refuse the whole chapter.
+    """
+    assert find("a `1:1` logo beside a `16:9` screenshot") == []
+
+
 @pytest.mark.parametrize(
     "token",
     [

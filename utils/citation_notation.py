@@ -44,14 +44,43 @@ _LOCATION = re.compile(r"^(\d+)(?:-(\d+))?$")
 # a member-tier citation. No rule over the text can tell those from a real
 # citation, because there is no difference to see.
 #
-# Requiring the last field to be a location removes both and loses nothing:
-# every citation in the handbook is still found -- 809 distinct ones as this is
-# written, a figure that moves with every chapter anchored, since a token cited
-# by a migrated chapter and an unmigrated one counts twice -- and `describe`
-# never writes a citation without a location. So `Assembly:Class` and
-# `Assembly:Class:member` stay in the grammar, parseable and renderable, but
-# are not discovered in prose.
-_ASSEMBLY = r"(?:DedicatedServer/)?[A-Za-z][A-Za-z0-9_.]*"
+# Requiring the last field to be a location removes both and loses nothing that
+# the assembly pattern below can spell: every such citation in the handbook is
+# still found -- 809 distinct ones as this was first written, a figure that
+# moves with every chapter anchored, since a token cited by a migrated chapter
+# and an unmigrated one counts twice -- and `describe` never writes a citation
+# without a location. So `Assembly:Class` and `Assembly:Class:member` stay in
+# the grammar, parseable and renderable, but are not discovered in prose.
+#
+# What an assembly name may look like is decided by the names the decompile
+# has, and `test_every_decompiled_assembly_name_can_be_cited` (in
+# test_check_citation_drift.py, beside the decompile path it reads) holds this
+# pattern to them. Three of those names broke an earlier, letter-only version:
+#
+# - `0Harmony` opens with a digit. A letter-first pattern made every citation
+#   of it invisible to every tool here at once -- none was captured, and a
+#   green drift run had never counted one (found 2026-12-18). Digits may open a
+#   name, but a letter has to follow them: open to any leading digit, the
+#   pattern reads `` `4096` ~1000 `` as an assembly followed by a tilde line
+#   number, which the style checker's blocking half rejects, and `1:1` as line
+#   1 of an assembly `1` -- a well-formed citation, so `find` returns it, the
+#   drift check fails on an assembly it cannot resolve, and `anchor_citations`
+#   refuses the whole chapter.
+# - `Assembly-CSharp` and `Assembly-CSharp-firstpass` carry hyphens, so
+#   hyphen-joined segments may follow. No such citation exists yet; nothing
+#   would have seen one.
+#
+# Prefab names are not held to this pattern: some carry spaces and
+# parentheses, which no citation pattern can admit without matching prose.
+#
+# Every pattern that recognises an assembly name builds on this one rather
+# than restating it -- the defect above stood in every hand-kept copy at once.
+# The one exception is `utils/expand_bare_citations.py`, a finished one-off
+# migration kept as a record of what it did, with two letter-only copies of its
+# own. The value is one non-capturing group, so a caller may put a quantifier
+# after it, and an alternation added inside it later cannot bind across the
+# caller's concatenation.
+ASSEMBLY = r"(?:(?:DedicatedServer/)?\d*[A-Za-z][A-Za-z0-9_.]*(?:-[A-Za-z0-9_.]+)*)"
 
 # A name field is anything but a backtick, a colon, a brace or a slash, after a
 # first character that is not whitespace. Phrased as an exclusion because the
@@ -86,7 +115,7 @@ _NAME_FIELD = r"[^\s`:{/][^`:{/\n]*"
 # digit. Not cosmetic: `` `modId:0` `` is a manifest field, and with `\d+` it
 # matched here, failed `parse`, and was reported by the *blocking* half as a
 # malformed citation -- a false red on prose that is not a citation at all.
-FINDER = re.compile(rf"`({_ASSEMBLY}(?::{_NAME_FIELD})*:[1-9]\d*(?:-[1-9]\d*)?)`")
+FINDER = re.compile(rf"`({ASSEMBLY}(?::{_NAME_FIELD})*:[1-9]\d*(?:-[1-9]\d*)?)`")
 
 
 @dataclass(frozen=True)

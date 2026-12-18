@@ -62,6 +62,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_citation_drift import DEFAULT_DECOMPILE
+from citation_notation import ASSEMBLY
 from citation_notation import FINDER
 from citation_notation import find
 from citation_notation import parse
@@ -74,7 +75,7 @@ BARE = re.compile(r"`:\d+(?:-\d+)?`")
 # `Pug.Other` ~355773 -- assembly in backticks, number outside, optionally with
 # a word like "decompiled" or "offset" in between.
 TILDE_AFTER_ASSEMBLY = re.compile(
-    r"`(?:DedicatedServer/)?[A-Za-z][A-Za-z0-9_.]*`"
+    r"`" + ASSEMBLY + r"`"
     r"(?:[,\s]+(?:decompiled|decompile|offset|line|at)){0,3}[\s,]*~\s*`?:?\s*\d{3,}"
 )
 

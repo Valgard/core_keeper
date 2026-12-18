@@ -41,17 +41,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from citation_notation import ASSEMBLY
 from citation_notation import find
 from citation_notation import tier
 
-# Backtick-delimited, because that is how every real citation is written and it
-# is what separates `Pug.Other:441234` from prose like "roughly 124940". The
-# assembly part allows dots (Pug.ECS.Components) but not spaces or colons.
-# The `DedicatedServer/` prefix is anchored to that one literal string rather
-# than opening the class to "/" in general — a general slash would also
-# swallow a doc-to-doc line reference like `docs/ck/platforms.md:119`, which
-# is not a citation at all.
-CITATION = re.compile(r"`((?:DedicatedServer/)?[A-Za-z][A-Za-z0-9_.]*):(\d+)(?:-(\d+))?`")
+# An absolute-tier citation, `Assembly:N` or `Assembly:N-M`, and nothing else:
+# an anchored citation has a name field between the assembly and the line, so
+# it never matches. The drift check itself finds citations through
+# `citation_notation.find`; this pattern is kept for `relocate_citations`,
+# which renumbers exactly these after a game update. Backtick-delimited, which
+# is what separates `Pug.Other:441234` from prose like "roughly 124940"; what an
+# assembly name may look like is `citation_notation.ASSEMBLY`'s comment.
+CITATION = re.compile(r"`(" + ASSEMBLY + r"):(\d+)(?:-(\d+))?`")
 
 
 def extract(text):

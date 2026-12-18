@@ -15,9 +15,11 @@ regex change could have introduced.
 """
 
 import json
+import re
 
 import check_citation_drift as mod
 import pytest
+from citation_notation import ASSEMBLY
 from citation_notation import parse
 
 
@@ -78,6 +80,49 @@ def test_extracts_a_dedicated_server_citation_with_its_prefix():
     assert mod.extract("(`DedicatedServer/Pug.Other:263259-263262`)") == [
         ("DedicatedServer/Pug.Other", 263259, 263262)
     ]
+
+
+def test_extracts_a_citation_whose_assembly_starts_with_a_digit():
+    """`0Harmony` has to match `CITATION`, or `relocate_citations` never renumbers it.
+
+    `CITATION` is the absolute-tier pattern `relocate_citations` rewrites after
+    a game update. The drift run itself finds citations through
+    `citation_notation.find`; its digit test is in test_citation_notation.
+    """
+    assert mod.extract("(`0Harmony:10287-10323`)") == [("0Harmony", 10287, 10323)]
+
+
+def test_every_decompiled_assembly_name_can_be_cited():
+    """Parity with the decompile: an assembly the tools cannot spell is cited invisibly.
+
+    The `0Harmony` defect was one instance of a class -- a real assembly name
+    the pattern cannot express -- and the class had a second member nobody had
+    cited yet: `Assembly-CSharp` and `Assembly-CSharp-firstpass`, whose hyphens
+    the character class did not admit. Checking the pattern against the names
+    the decompile actually has closes the class instead of the instance.
+    Prefab names are deliberately not part of it: some carry spaces and
+    parentheses, which no citation pattern can admit without matching prose.
+    """
+    roots = [mod.DEFAULT_DECOMPILE, mod.DEFAULT_DECOMPILE / "DedicatedServer"]
+    names = sorted(
+        {
+            p.name.removesuffix(".decompiled.cs")
+            for r in roots
+            if r.is_dir()
+            for p in r.glob("*.decompiled.cs")
+        }
+    )
+    if not names:
+        pytest.skip(
+            f"no decompile at {mod.DEFAULT_DECOMPILE} -- the parity guard below did NOT run"
+        )
+
+    assert [name for name in names if not re.fullmatch(ASSEMBLY, name)] == []
+
+
+def test_a_number_pair_is_not_extracted_as_a_citation():
+    """The boundary of the digit fix: `1:1` is a ratio, not line 1 of an assembly `1`."""
+    assert mod.extract("a `1:1` logo beside a `16:9` screenshot") == []
 
 
 def test_a_doc_to_doc_line_reference_is_not_mistaken_for_a_citation():

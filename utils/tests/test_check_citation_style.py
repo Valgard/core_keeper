@@ -38,6 +38,7 @@ class TestRejects:
             "(`Pug.Other`, decompiled ~338577) calls Browser.Open()",
             "with the status enum at `modio.UnityPlugin`, decompiled ~29014.",
             "`PugText.Start()` (`Pug.Other` ~`:351419`) is:",
+            "the prefix loop (`0Harmony` ~10287) ANDs each result",
         ],
     )
     def test_unverifiable_forms(self, text):
@@ -62,6 +63,11 @@ class TestAccepts:
             "| ~180 scene and structure names |",
             "`Pug.Other` is ~16 MB / ~441k lines",
             "roughly ~40 s per export",
+            # A backticked number is not an assembly. An assembly pattern open
+            # to any leading digit would read `4096` as one, and this blocking
+            # rule would then reject the sentence -- the place where the
+            # digit-then-letter boundary actually decides a commit.
+            "a stack of `4096` ~1000 entries",
         ],
     )
     def test_acceptable_prose(self, text):
