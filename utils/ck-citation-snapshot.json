@@ -85,6 +85,25 @@
       "}",
       "}"
     ],
+    "DedicatedServer/Pug.Other:ECSManager:PauseWorld:5-21": [
+      "world.GetExistingSystemManaged<SimulationSystemGroup>().Enabled = false;",
+      "WorldExtensions.GetExistingSystem<WorldUpdateAllocatorResetSystem>(world).Update(world.Unmanaged);",
+      "world.GetExistingSystem<BeginSimulationEntityCommandBufferSystem>().Update(world.Unmanaged);",
+      "world.EntityManager.CompleteAllTrackedJobs();",
+      "if (world == ClientWorld)",
+      "{",
+      "world.GetExistingSystem<NetworkCommandClientSystem>().Update(world.Unmanaged);",
+      "world.GetExistingSystem<LocalPresentationCueSystemGroup>().Update(world.Unmanaged);",
+      "}",
+      "else if (world == ServerWorld)",
+      "{",
+      "world.GetExistingSystem<NetworkCommandServerSystem>().Update(world.Unmanaged);",
+      "}",
+      "world.GetExistingSystem<NetworkReceiveSystemGroup>().Update(world.Unmanaged);",
+      "world.GetExistingSystem<RpcCommandRequestSystemGroup>().Update(world.Unmanaged);",
+      "WorldExtensions.GetExistingSystem<RpcSystem>(world).Update(world.Unmanaged);",
+      "world.GetExistingSystem<EndSimulationEntityCommandBufferSystem>().Update(world.Unmanaged);"
+    ],
     "DedicatedServer/Pug.Other:ECSManager:StartEcs:27": [
       "BurstDisabler.ResetWorlds();"
     ],
@@ -112,6 +131,12 @@
     ],
     "DedicatedServer/Pug.Other:ECSManager:UnloadWorldsInternal:25": [
       "BurstDisabler.ResetWorlds();"
+    ],
+    "DedicatedServer/Pug.Other:ECSManager:Update:10": [
+      "if (existingSystemManaged != null && existingSystemManaged.SaveIsPending && existingSystemManaged.SaveDone() && pendingQuit)"
+    ],
+    "DedicatedServer/Pug.Other:ECSManager:WantsToQuitHandler:20": [
+      "existingSystemManaged.Save();"
     ],
     "DedicatedServer/Pug.Other:HoeSlot:Dig:82": [
       "if (diggableEntityAndInfo2.objectID == ObjectID.DiggingSpot && top.tileset == 0)"
@@ -198,14 +223,19 @@
     "DedicatedServer/Pug.Other:RGBManager:1": [
       "public class RGBManager : ManagerBase"
     ],
+    "DedicatedServer/Pug.Other:SaveManager:UpdateWorldInfo:7": [
+      "List<DataBlockAddress> activatedContentBundles2 = worldInfo[_worldId].ActivatedContentBundles;"
+    ],
     "DedicatedServer/Pug.Other:SaveManager:WriteCharacter(int):1-4": [
       "public void WriteCharacter(int saveId)",
       "{",
       "UnityEngine.Debug.LogError(\"Trying to write character as server\");",
       "}"
     ],
-    "DedicatedServer/Pug.Other:SaveSystem:OnCreate:8": [
-      "if (CommandLineArgs.Has(\"-disableautosave\"))"
+    "DedicatedServer/Pug.Other:SaveSystem:OnCreate:8-10": [
+      "if (CommandLineArgs.Has(\"-disableautosave\"))",
+      "{",
+      "base.Enabled = false;"
     ],
     "DedicatedServer/Pug.Other:SceneHandler:Awake:1": [
       "private void Awake()"
@@ -224,6 +254,12 @@
     ],
     "DedicatedServer/Pug.Other:SceneHandler:Awake:45": [
       "Manager.ecs.StartEcs(startClient: false, 0, frameWorkloadTimer, null);"
+    ],
+    "DedicatedServer/Pug.Other:ServerSystem:OnUpdate:47": [
+      "UnityEngine.Debug.Log($\"[userid:{connectionId}] rejected player command {component.command}\");"
+    ],
+    "DedicatedServer/Pug.Other:ShareMapServerSystem:IsValidSubscriber:7": [
+      "if (worldIsReadOnly && (!base.EntityManager.HasComponent<ConnectionAdminLevelCD>(connection) || base.EntityManager.GetComponentData<ConnectionAdminLevelCD>(connection).adminPrivileges <= 0))"
     ],
     "DedicatedServer/Pug.Other:ShareMapServerSystem:OnUpdate:25": [
       "if ((!guestMode || GetComponent<ConnectionAdminLevelCD>(sourceConnection).adminPrivileges > 0) && (!_mapFile.mapParts.TryGetValue(uncheckedRefRO.ValueRO.MapPosition.ToVec2Int(), out var value) || !(uncheckedRefRO.ValueRO.TimestampHash == value.TimestampHash)))"
@@ -275,6 +311,9 @@
     ],
     "DedicatedServer/Pug.Other:StartGameRPCSystem_2FE3D5A9_LambdaJob_3_Job:OriginalLambdaBody:116": [
       "ecb.AddComponent(reqSrc.SourceConnection, new ConnectionAdminLevelCD"
+    ],
+    "DedicatedServer/Pug.Other:UpdateWorldInfoSystem:OnStartRunning:23": [
+      "componentAfterCompletingDependency.guestMode = Manager.prefs.serverGuestMode;"
     ],
     "DedicatedServer/PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, \u2026):18": [
       "_needsReload = true;"
@@ -680,6 +719,12 @@
     ],
     "Pug.Other:12990": [
       "RunWithoutJobSystem_0000037A$BurstDirectCall.Invoke(ref query, jobPtr);"
+    ],
+    "Pug.Other:AchievementsManager:TriggerAchievement(AchievementID):1": [
+      "[Conditional(\"PUG_ACHIEVEMENTS\")]"
+    ],
+    "Pug.Other:AchievementsManager:TriggerAchievement(AchievementID, \u2026):1": [
+      "[Conditional(\"PUG_ACHIEVEMENTS\")]"
     ],
     "Pug.Other:Action:OpenProfile:2": [
       "public const int OpenProfile = 223;"
@@ -1951,6 +1996,9 @@
     "Pug.Other:ModListMenu:SetupSlots:28": [
       "if (IsSteamPlatform())"
     ],
+    "Pug.Other:ModListMenuOption:ToggleEnabled:19": [
+      "Loader.Instance.SetModDisabled(ModKey, flag);"
+    ],
     "Pug.Other:ModManager:EarlyInit:7": [
       "API.Authoring.RegisterAuthoringGameObject(gameObject);"
     ],
@@ -2203,6 +2251,9 @@
     ],
     "Pug.Other:NetworkingManager:SetGuestMode:4": [
       "Entity entity = entityManager.CreateEntity(typeof(NetworkCommandRpc), typeof(SendRpcCommandRequest));"
+    ],
+    "Pug.Other:NetworkingManager:StartServer:32": [
+      "entityQuery.GetSingleton<NetworkStreamDriver>().Listen(endpoint);"
     ],
     "Pug.Other:NetworkingManager:StartServer:5": [
       "if (OfflineSession || !impl.isInitialized)"
@@ -5548,6 +5599,9 @@
     "PugMod.Loader:Loader:Reload:14": [
       "_needsReload = false;"
     ],
+    "PugMod.Loader:Loader:Reload:25": [
+      "string environmentVariable = Environment.GetEnvironmentVariable(\"PUG_MOD_CSHARP_DEFINES\");"
+    ],
     "PugMod.Loader:Loader:Reload:37-54": [
       "_triedToLoadSet.Clear();",
       "bool flag = false;",
@@ -5739,6 +5793,9 @@
     "PugMod.Loader:SteamWorkshopLoader:InitAsync:58": [
       "if (!Integration.Instance.AddMod(metadata, entry.Directory, (long)entry.Id.Value, flag2, ModSource.SteamWorkshop))"
     ],
+    "PugMod.Loader:SteamWorkshopLoader:InitAsync:60": [
+      "UnityEngine.Debug.Log(\"failed to load mod \" + metadata.name + \" from steam workshop (\" + entry.Title + \")\");"
+    ],
     "PugMod.Loader:SystemMethodWrapper:SystemMethodWrapper:3": [
       "DynamicMethod dynamicMethod = new DynamicMethod(\"_forwardingFunc_\" + methodInfo.Name, null, new Type[2]"
     ],
@@ -5750,6 +5807,9 @@
     ],
     "PugMod.Platform:ModIOLoader:Init:53": [
       "if (!Integration.Instance.AddMod(metadata, subscribedMod.directory, subscribedMod.modProfile.id, flag2, ModSource.ModIo, subscribedMod.enabled))"
+    ],
+    "PugMod.Platform:ModIOLoader:Init:55": [
+      "UnityEngine.Debug.Log(\"failed to load mod \" + metadata.name + \" from mod.io (\" + subscribedMod.modProfile.name + \")\");"
     ],
     "PugMod.Platform:ModIOLoader:Init:59": [
       "UnityEngine.Debug.Log($\"registered mod {metadata.name} from mod.io ({subscribedMod.modProfile.name}), enabled: {subscribedMod.enabled}\");"

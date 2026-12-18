@@ -73,13 +73,16 @@ For a mod this splits as follows:
 | **A new `IRpcCommand` type** | **NetCode's RPC collection changes** — see below |
 
 The workspace mods sit mostly in the first two rows, but not provably all of
-them. `caveling-divining-rod` adds an item entity through CoreLib's
-`EntityModule`; its prefab carries no `GhostAuthoringComponent`, which points to
-the first two rows, and whether the converted item nonetheless enters the ghost
-collection is **unverified**. And every mod here that requires CoreLib inherits
-CoreLib's two RPCs (below). Among the third-party mods installed here, counted on
-2026-10-07, a third (12 of 36) declare an `IRpcCommand` and so sit in the last
-row; the first two rows are common, not universal.
+them. `caveling-divining-rod` and `complete-tools` add item entities through
+CoreLib's `EntityModule`; none of their prefabs carries a `GhostAuthoringComponent`,
+which points to the first two rows, and whether a converted item nonetheless
+enters the ghost collection is **unverified**. And every mod here that requires
+CoreLib inherits CoreLib's two RPCs (below) — as the mods requiring Mod Settings
+Menu will inherit the six RPCs its next version declares, unreleased as of
+2026-12-18. Among the third-party mods installed here, about a third declare an
+`IRpcCommand` and so sit in the last row — counted on 2026-10-07 and again on
+2026-12-18, over a set of installed mods that had changed in between; the first
+two rows are common, not universal.
 
 Adding a ghost prefab is the case to think twice about, though not for the
 reason it looks. The comparison it trips is CK's handshake, which the client
@@ -120,12 +123,13 @@ by its hash only in the `DynamicAssemblyList` mode below.
 **The one escape is not taken by vanilla.** `CalculateVersionHash` returns `0`
 instead of the fold when `DynamicAssemblyList` is set, which would make the RPC
 set negotiable — and, in the NetCode 1.2.4 package source, the component set
-too. No vanilla code sets that flag: it appears nowhere in the 132 curated
-assemblies of the 1.3.0.5 decompile. `Unity.NetCode.dll` itself is not among
-them; the NetCode code quoted here is read from the package source, and the
-points this chapter rests on — the fold above, the `return 0uL` of the component
-hash, the index-versus-hash branch — were checked against a decompile of the
-shipped client and server copies of 1.3.0.5 as well.
+too. No vanilla code sets that flag: it appears nowhere in the 131 curated
+assemblies of the 1.3.1.3 decompile, nor in the 132 of 1.3.0.5.
+`Unity.NetCode.dll` itself is not among them; the NetCode code quoted here is
+read from the package source, and the points this chapter rests on — the fold
+above, the `return 0uL` of the component hash, the index-versus-hash branch —
+were checked against a decompile of the shipped client and server copies of
+1.3.0.5 and again of 1.3.1.3.
 
 Two consequences worth knowing before declaring an RPC:
 
@@ -141,12 +145,12 @@ Two consequences worth knowing before declaring an RPC:
   whether CoreLib alone moves the hash is **unverified**: one attempt with a
   CoreLib client against an unmodded server settles it. It matters more than it
   looks — `item-checklist`, `player-coordinates-hud` and `refill-ore-boulders`
-  in this workspace are `Client`-only and require CoreLib, so any of them is the
-  test case. Read the outcome by which gate answered: NetCode's check runs
-  before the mod check, so a moved hash shows as `Error/BadProtocolVersion` with
-  all three. An unmoved one lets `refill-ore-boulders` join, while the other two
-  stop at the mod check instead — they also require `ModSettingsMenu`, which
-  carries `requiredOn: 3`.
+  in this workspace are `Client`-only and require CoreLib. Only
+  `refill-ore-boulders` isolates CoreLib, though: the other two also require
+  `ModSettingsMenu`, which carries `requiredOn: 3` and, from its next version
+  on, RPCs of its own. Read the outcome by which gate answered: NetCode's check
+  runs before the mod check, so a moved hash shows as `Error/BadProtocolVersion`,
+  and an unmoved one lets `refill-ore-boulders` join.
 
 ### Why there is no third-party server
 
@@ -259,39 +263,49 @@ __this` field
 (`Pug.Other:NetworkClientStartSystem_33002849_LambdaJob_0_Job:__this:1`), and is
 dispatched through `RunWithoutJobsInternal`
 (`Pug.Other:NetworkClientStartSystem_33002849_LambdaJob_0_Job:RunWithoutJobSystem:3`)
-— it cannot be Bursted, so a Harmony patch on it is viable. Whether a Harmony
-patch on `OnCreate` binds early enough on a **dedicated server** — where
-`IMod.Init()` runs after the worlds are built, see below — is **unverified**.
+— it cannot be Bursted, so a Harmony patch on it is viable. A patch on `OnCreate`
+binds in time on a **dedicated server** too, whatever that build's `Init()` order
+(below): the loader applies a mod's `[HarmonyPatch]` classes when it compiles the
+mod, and a server compiles every mod in its `StreamingAssets/Mods` from
+`Manager.EarlyInit`, a `[RuntimeInitializeOnLoadMethod]`
+(`DedicatedServer/Pug.Other:Manager:EarlyInit:1`), whose closing loader update
+reloads at once (`DedicatedServer/Pug.Other:Manager:EarlyInit:83`) — before any
+scene loads, and so before `StartEcs` creates the world whose creation runs
+`OnCreate`. That is read from the code; no server run has logged it.
 
 ### What a mismatch looks like to the player
 
 It is a hard block, not a warning
 (`Pug.Other:NetworkClientStartSystem:OnUpdate:37-75`). Joining a server that
-lacks a `Server`-flagged mod the client got from mod.io or the Workshop (`modId
-> 0`) raises `Menu/ModMissingServerDialogue`, and the dialogue offers exactly
-two ways out:
+lacks a `Server`-flagged mod the client holds under a positive `modId` — one
+from mod.io or the Workshop, or a fake-ID dev build — raises
+`Menu/ModMissingServerDialogue`, and the dialogue offers exactly two ways out:
 
 - **disable the mod** — `ModIOUnity.DisableMod` plus a restart of the game, or
 - **cancel the connection** — `cancel = true` → `Disconnect`.
 
 Two details of that pair. "Disable" goes through mod.io whatever the mod's
-source: for a Workshop copy the call is handed the Steam file id, and what that
-does is **unverified**. And the answers are not independent when several mods
-are missing — once one dialogue was answered with "disable", a later "cancel" is
-routed into the same restart instead of cancelling
-(`Pug.Other:NetworkClientStartSystem:OnUpdate:56-63`).
+source: for a Workshop copy the call is handed the Steam file id, for a fake-ID
+dev build its fake id, and what that does is **unverified**. And the answers are
+not independent when several mods are missing — once one dialogue was answered
+with "disable", a later "cancel" is routed into the same restart instead of
+cancelling (`Pug.Other:NetworkClientStartSystem:OnUpdate:56-63`).
 
 There is no "join anyway". And for **a mod side-loaded from
-`StreamingAssets/Mods`** (`modId <= 0`) it is worse: the dialogue key itself
+`StreamingAssets/Mods`** (`modId <= 0`) the dialogue offers less: its key
 changes, to `Menu/LocalModMissingServerDialogue` ("Required mod {0} is missing
 from server."), and the disable branch is not offered at all, because there is
-no mod.io subscription to disable — the dialogue reduces to `cancelDialogue`,
-so the player cannot get onto that server by any route the game provides.
+no mod.io subscription to disable — the dialogue reduces to `cancelDialogue`.
+Through 1.3.0.6 that left the player no route onto that server the game
+provides. 1.3.1.3 has one outside the dialogue: the in-game Mods screen switches
+off a mod from any source but mod.io through the loader's own disable list
+(`Pug.Other:ModListMenuOption:ToggleEnabled:19`, [troubleshooting](troubleshooting.md#the-loaders-two-disable-lists-are-opposites)), so the player
+can cancel, switch the mod off there, restart and join.
 
 This is why an over-broad `requiredOn` costs real usability: it turns "my HUD
 mod does nothing on unmodded servers" into "my HUD mod has to be switched off,
-with a restart, before every join to a server that lacks it" — and, for a
-side-loaded copy, into "cannot join that server at all".
+with a restart, before every join to a server that lacks it" — for a side-loaded
+copy too on 1.3.1.3, and through 1.3.0.6 into "cannot join that server at all".
 
 ## Writing patches that behave in multiplayer
 
@@ -337,7 +351,9 @@ a placed sign spawned: a second later the sign's state was unchanged. The
 server-side log line is derived from the source; that run did not capture the
 server's log. The same command is also dropped outright on a guest-mode world
 when the sender has no admin rights (`Pug.Other:ServerSystem:OnUpdate:44`, see
-below), whatever it names.
+below), whatever it names — on a dedicated server with a log line, `[userid:…]
+rejected player command <command>`, which only the server's copy of that gate
+writes (`DedicatedServer/Pug.Other:ServerSystem:OnUpdate:47`).
 
 When the server's ghost arrives, CK's own `PugSpawnClassificationSystem` looks
 for a predicted spawn of the same ghost type, takes the nearest one less than
@@ -350,9 +366,12 @@ so NetCode promotes the **same** entity to the real ghost. An `Entity` or a
 `MonoBehaviour` captured at the predicted spawn then stays valid, and no second
 spawn was observed. That holds only when a match is found: a predicted spawn
 destroyed meanwhile, or a server ghost more than three tiles off, leaves the
-ghost to spawn as an object of its own. Measured on 1.3.0.4 in singleplayer, the
-promotion took 0.12–0.18 s across ten placements; over a real network it is at
-least a round trip, **unverified** in practice.
+ghost to spawn as an object of its own. Measured on 1.3.0.4 by `sign-labels`,
+which sends on the first frame the id is non-zero — so the figure is the
+promotion plus at most a frame — placement to send took 0.12–0.18 s across ten
+placements in singleplayer, and 0.31–0.35 s against a dedicated server in the
+same CrossOver bottle. Over a real network it is at least a round trip, and how
+much more is **unverified**.
 
 So an RPC about something the local player just placed waits for the promotion: keep
 the entity, check each frame for a non-zero `GhostInstance.ghostId`, send then, and
@@ -410,7 +429,7 @@ admin list without filtering the local player (`ListConnectedPlayers`,
 `Pug.Other:ListConnectedPlayers:Update:29`), and the server-side handler has no
 self-check either. Writing stage 1 into `Admins.json` rather than 2 therefore
 buys a role change **inside one running session**, which the next paragraph
-explains the need for.
+explains when a test needs.
 
 **`guestMode` is not a world flag alone.** `WorldInfoCD.guestMode` is the
 world's setting, but `PlayerController.guestMode`
@@ -418,19 +437,32 @@ world's setting, but `PlayerController.guestMode`
 returns true only when the world flag is set **and** `adminPrivileges < 1`. An
 admin in a guest-mode world is not a guest.
 
-**And it does not survive a server restart.** The only write to `guestMode` in
-the whole server assembly is the RPC handler (`NetworkCommand.SetGuestMode`,
-`DedicatedServer/Pug.Other:NetworkCommandServerSystem_59CC188E_LambdaJob_2_Job:OriginalLambdaBody:125`).
-No read of it was found in the save serialization assemblies or in the server's
-preferences parsing — a negative over a search, not over a located loader, and a
-whole-struct `WorldInfoCD` write would escape a field-level search — and the
-restart measurement below agrees: it lives in the running server's `WorldInfoCD`
-singleton and is gone the moment that process ends. So a check that enables
-guest mode as an admin and then restarts the server to come back without rights
-loses the very condition it set up, and loses it silently — the role change has
-to happen within the one session, which is what the revocable stage 1 above is
-for. Measured this way round: the restart produced a run indistinguishable from
-one where guest mode had never been touched.
+**A guest mode switched on in game does not survive a server restart; on 1.3.1.3
+a configured one does.** The in-game switch reaches the world only through the
+RPC handler (`NetworkCommand.SetGuestMode`,
+`DedicatedServer/Pug.Other:NetworkCommandServerSystem_59CC188E_LambdaJob_2_Job:OriginalLambdaBody:125`),
+which sets the running server's `WorldInfoCD` singleton and writes nothing back.
+No read of the field was found in the save serialization assemblies, on 1.3.1.3
+either — a negative over a search, not over a located loader, and a whole-struct
+`WorldInfoCD` write would escape a field-level search. Through 1.3.0.6 that
+handler was the only write to the field in the whole server assembly, and the
+value was gone the moment the process ended: measured 2026-09-27 against a 1.3.0
+server, the restart produced a run indistinguishable from one where guest mode
+had never been touched. 1.3.1.3 has a second write, absent on 1.3.0.6 (the
+builds between were not decompiled). The server takes `-guestmode true|false`,
+stores it as `guestMode` in `ServerConfig.json` like its other settings ([below](#getting-one-running)) —
+the field was in this repository's 1.3.1.3 server's file, read 2026-12-18 —
+and writes that value into the singleton at every world start
+(`DedicatedServer/Pug.Other:UpdateWorldInfoSystem:OnStartRunning:23`) — a line
+only the server's copy of the system has. So an in-game toggle still lasts only
+until the restart, which brings back the configured value, `false` unless
+something set it: a check that enables guest mode as an admin and then restarts
+the server to come back without rights loses the very condition it set up, and
+loses it silently. On 1.3.1.3 the setting is the shorter way round, by the code
+and not yet tried — start the server with `-guestmode true` and an `Admins.json`
+holding only a foreign placeholder, and the player joins at stage 0 into a
+guest-mode world. Through 1.3.0.6 the role change had to happen within the one
+session, which is what the revocable stage 1 above is for.
 
 **Both change during a session.** `NetworkCommand` carries `AddOrUpdateAdmin`,
 `RemoveAdmin` and `SetGuestMode`, handled by `NetworkCommandServerSystem` behind
@@ -483,7 +515,7 @@ in the **server** world, with no connection behind it, skips the check. That
 does not make a host different from a dedicated server: the game's own UI issues
 these commands from the client world as RPCs on a host too (`SetGuestMode` is
 sent with `Manager.ecs.ClientWorld`, `Pug.Other:GuestModeButton:OnActivated:7`,
-and every `NetworkingManager` sender attaches `SendRpcCommandRequest`,
+and the `NetworkingManager` senders the UI calls attach `SendRpcCommandRequest`,
 `Pug.Other:NetworkingManager:SetGuestMode:4`), so they arrive over the
 in-process connection and pass the same gate, which the host clears by holding
 stage 2. The unchecked path is open to a mod that creates the command in the
@@ -510,8 +542,9 @@ matches `<= 1` and silently ignores stage 2, and `Admins.json` is read only at
 server start.
 
 What this order cannot do is show the two values acting **independently**, since
-it moves both in the same instant. A check that needs them separated still needs
-a second, admin-holding player.
+it moves both in the same instant. A check that needs them separated within one
+session still needs a second, admin-holding player; across restarts, a 1.3.1.3
+server's `-guestmode` and `Admins.json` set the two independently (above).
 
 **There are no chat commands for this.** A search for a command dispatcher —
 `ChatCommand`, `StartsWith("/")` — comes up empty across client and server
@@ -531,10 +564,14 @@ the connection has none. Adding or removing an admin rewrites it, together with
 (`DedicatedServer/Pug.Other:NetworkingManager:EmptyAdminAndBan:3`), so after
 that every connection keeps its old value until the next add or remove.
 
-Vanilla reads the component two ways. The map RPCs index it directly
-(`DedicatedServer/Pug.Other:ShareMapServerSystem:OnUpdate:25`),
-which assumes it is there; `ServerSystem`'s command gates and the scanner,
-variation and outro handlers call the public extension
+Vanilla reads the component three ways. The map RPCs index it directly
+(`DedicatedServer/Pug.Other:ShareMapServerSystem:OnUpdate:25`), which assumes it
+is there — though only in a guest-mode world, since the read sits behind
+`!guestMode ||`. The same system's subscriber check tests for it first and takes
+a missing one as no rights
+(`DedicatedServer/Pug.Other:ShareMapServerSystem:IsValidSubscriber:7`). And
+`ServerSystem`'s command gates and, among others, the scanner, variation, outro
+and area-snapshot handlers call the public extension
 `PugEcsExtensions.GetAdminLevelOnServer`, which returns 0 when it is missing
 (`Pug.Other:PugEcsExtensions:GetAdminLevelOnServer:3-4`). A mod's RPC handler
 can call that same extension on a `ComponentLookup<ConnectionAdminLevelCD>` with
@@ -638,7 +675,8 @@ It is worth having for mod work. Server commands and world-mutating logic run in
 singleplayer already, since that process is its own authority (below); what only
 a separate server process exercises without a second machine is everything that
 needs a remote client against it — a differing mod set and `requiredOn`, the
-inverted `Init()` order, and the build differences at the end of this chapter.
+server's own `Init()` order (inverted through 1.2, below), and the build
+differences at the end of this chapter.
 
 Five things about starting it are not obvious:
 
@@ -659,23 +697,24 @@ Five things about starting it are not obvious:
   direct-connection branch that `-port` gates.
 - **`-world` selects, `-worldname` does not — and both persist.** The server
   takes a world by its slot alone; `-worldname` only sets the name clients see
-  for whichever slot loads. Each valid argument overwrites a field of the server's
-  settings, which are saved as `ServerConfig.json` in its data path, and an
-  argument left out leaves the stored value in force (`ReloadAllSettings` in the
-  dedicated server's `Pug.Other`, which writes the file back at every start,
-  not only on shutdown). Without `-world` the server loads the slot last stored;
-  0 is its fallback whenever no usable value is stored — a first run, another
-  data path, a `ServerConfig.json` deleted for failing to parse, a stored slot
-  outside 0–29 — and without `-worldname` it keeps the name last stored. The
-  same holds for seed, mode, season, player cap and Game ID, and for the
-  password only together with `-port`: `-password` is read inside the
-  direct-connection check, so without a port it is ignored and nothing is
-  stored. The stored value is not always one that was passed, though.
-  `-serverconfig <path>` reads that file instead of `ServerConfig.json` and then
-  saves its values there, and the server writes some fields back itself — the
-  generated seed of a new world (`SetServerDefaultsSystem.OnStartRunning`), and
-  the Game ID and password of its connection — so a second new world started
-  without `-worldseed` gets the first one's seed, not a random one.
+  for whichever slot loads. Each valid argument overwrites a field of the
+  server's settings, which are saved as `ServerConfig.json` in its data path,
+  and an argument left out leaves the stored value in force (`ReloadAllSettings`
+  in the dedicated server's `Pug.Other`, which writes the file back at every
+  start, not only on shutdown). Without `-world` the server loads the slot last
+  stored; 0 is its fallback whenever no usable value is stored — a first run,
+  another data path, a `ServerConfig.json` deleted for failing to parse, a
+  stored slot outside 0–29 — and without `-worldname` it keeps the name last
+  stored. The same holds for seed, mode, season, player cap and Game ID, on
+  1.3.1.3 for guest mode (`-guestmode`, [above](#who-is-allowed-to-change-things-admin-level-and-guest-mode)), and for the password only
+  together with `-port`: `-password` is read inside the direct-connection check,
+  so without a port it is ignored and nothing is stored. The stored value is not
+  always one that was passed, though. `-serverconfig <path>` reads that file
+  instead of `ServerConfig.json` and then saves its values there, and the server
+  writes some fields back itself — the generated seed of a new world
+  (`SetServerDefaultsSystem.OnStartRunning`), and the Game ID and password of
+  its connection — so a second new world started without `-worldseed` gets the
+  first one's seed, not a random one.
 
   Name and mode of the running world come from those settings — the server's
   `GetWorldInfo` and `GetWorldName` build them from the settings for any slot,
@@ -696,22 +735,29 @@ Five things about starting it are not obvious:
 
 The server autosaves every 60 seconds — `AutoSaveInterval` from the platform
 configuration, 60 in the PC asset and as the fallback — so even an abrupt end
-costs at most a minute of play. `-disableautosave` does more than stop that
-timer: it switches the whole `SaveSystem` off in its `OnCreate`
-(`DedicatedServer/Pug.Other:SaveSystem:OnCreate:8`); whether that also takes the
-save on quit with it is **unverified**.
+costs at most a minute of play. `-disableautosave` switches the whole
+`SaveSystem` off in its `OnCreate`
+(`DedicatedServer/Pug.Other:SaveSystem:OnCreate:8-10`), but that stops only the
+timer, which lives in the system's `OnUpdate`. The save on quit survives it, by
+the code: it is started by a direct call to `SaveSystem.Save()` and finished by
+polling `SaveDone()` (below), and neither asks whether the system is enabled.
+That is read from the code; no server has been stopped with the flag set.
 
 ### Stopping one without losing the world
 
-A dedicated server writes its world in its **quit handlers**, which run whenever
-a quit is let through — the server's own `Application.Quit()` calls, and a
-Windows close request, which Unity turns into one. Under Wine/CrossOver that
-makes the choice of signal decisive, **measured** there on 2026-08-10:
-`taskkill` without `/F` sends a close request and the world was rewritten; a
-`SIGTERM` made the process simply disappear, leaving only the last autosave. How
-a native Linux server treats a POSIX signal is a different path, and
-**unverified**. Pugstorm's own launch script stops the server with `taskkill` as
-well, without saying why.
+A dedicated server writes its world when a quit is **requested** — on the
+server's own `Application.Quit()` calls, and on a Windows close request, which
+Unity turns into one. `ECSManager`'s `wantsToQuit` handler starts the save and
+refuses the quit while it runs
+(`DedicatedServer/Pug.Other:ECSManager:WantsToQuitHandler:20`); its `Update`
+polls `SaveDone()` and asks to quit again once the save is through
+(`DedicatedServer/Pug.Other:ECSManager:Update:10`). The quit handlers proper run
+only after that. Under Wine/CrossOver that makes the choice of signal decisive,
+**measured** there on 2026-08-10: `taskkill` without `/F` sends a close request
+and the world was rewritten; a `SIGTERM` made the process simply disappear,
+leaving only the last autosave. How a native Linux server treats a POSIX signal
+is a different path, and **unverified**. Pugstorm's own launch script stops the
+server with `taskkill` as well, without saying why.
 
 The log distinguishes the two paths outright:
 
@@ -729,8 +775,8 @@ Running quit handlers          <- Deinit() on every manager
 would write it — has no call site in either build, so the installed server
 directory holds none. The function that reads one, `CheckPIDFile`, reports "a
 server is already running" only when `Process.GetProcessById(pid)` resolves to
-a live process whose `MainModule.FileName` matches — but with nothing ever
-writing the file, that check has nothing to find.
+a live process whose `MainModule.FileName` matches — but its only caller is that
+same uncalled function, so the check never runs at all.
 
 ### The client builds no server world
 
@@ -778,8 +824,9 @@ network at all. Neither distinguishes hosting from joining, which is precisely
 what `ServerWorld` does.
 
 **On the Steam build there is no separate host option.** Its title screen
-offers one way to start a local game, "Start Game", and that starts a networked
-session, so singleplayer and hosting are one mode there. Measured 2026-10-17 on
+offers one way to start a local game, "Start Game", and whenever the network
+check succeeds that starts a networked session, so singleplayer and hosting are
+one mode there (a failed check is the offline branch below). Measured 2026-10-17 on
 1.3.0.6-6e73 under CrossOver, in three local runs with the network available:
 `API.Server.OnWorldCreated` and `API.Client.OnWorldCreated` fired in the same
 frame — `InitWorlds` raises them back to back (`Pug.Other:ECSManager:InitWorlds:7`,
@@ -796,11 +843,13 @@ network check when not joining
 (`Pug.Other:NetworkingManager:HandleNoNetwork:12`); networking that never
 initialised takes the same branch in `StartServer`
 (`Pug.Other:NetworkingManager:StartServer:5`) and in `GetAdminPrivileges`. Each
-runs the server world "local only": nothing listens, and nobody can join. The
-Steam build does ship such an option without showing it — read from its
-installed `Title` scene on 2026-10-22, a second button, "Play Single player",
-has `_forceOffline` set and is enabled for the Microsoft Store storefront only,
-while the Steam build's code fixes the current storefront to Steam
+runs the server world "local only": no platform session is opened and nobody can
+join, while the NetCode driver still listens, for the in-process client
+(`Pug.Other:NetworkingManager:StartServer:32`). The Steam build does ship such
+an option without showing it — read from its installed `Title` scene on
+2026-10-22, a second button, "Play Single player", has `_forceOffline` set and
+is enabled for the Microsoft Store storefront only, while the Steam build's code
+fixes the current storefront to Steam
 (`Pug.Other:StorefrontFlagsUtility:MatchesCurrentStorefront:4`). So
 `OfflineSession` read `False` in every run above, and it is no singleplayer test
 either — nor, with uninitialised networking taking the same branch, a reliable
@@ -894,11 +943,13 @@ from its world's buffer
 (`Pug.Other:PlayerConnectRequestSystem:OnStartRunning:19`). The others carry
 reasons of their own — `HostNotReady`, `Consoles/MissingPrivilegeReason`,
 `Error/HostDoesNotAllowCrossplay`
-(`Pug.Other:HandleConnectRequestJob:Execute(Entity, …):26-45`). NetCode's own
-`NetworkProtocolVersion` check one layer down compares the RPC set, not the
-ghost prefabs. A mod set differing only in Harmony-patch or bake-time mods
-leaves all of it untouched and the join **succeeds** — which is exactly the gap
-`requiredOn` exists to close.
+(`Pug.Other:HandleConnectRequestJob:Execute(Entity, …):26-45`). A check that
+rejects writes its reason over any set before it, and the crossplay checks come
+last, so a crossplay refusal masks a ghost-hash mismatch found before it.
+NetCode's own `NetworkProtocolVersion` check one layer down compares the RPC
+set, not the ghost prefabs. A mod set differing only in Harmony-patch or
+bake-time mods leaves all of it untouched and the join **succeeds** — which is
+exactly the gap `requiredOn` exists to close.
 
 Content mods are therefore not on the hash-moving side as such; what an added
 entity does depends on its prefab. CoreLib's `EntityModule` clones a template and
@@ -988,8 +1039,10 @@ mod.io profile name and not the folder name. When two loaded folders claim the
 same `metadata.name`, `SortMods` keeps **the last one in enumeration order**.
 Only one of them ever runs, and no warning says so; what tells the survivor is
 the `Loading mod with ID <modId>` line `ModManager.Init()` writes for it
-(`Pug.Other:ModManager:Init:23`), since the two copies' ids differ by source.
-Two mods can also share a `guid` without being the same mod — a fork inherits it
+(`Pug.Other:ModManager:Init:23`), since copies from different sources carry
+different ids. Two side-loaded copies do not: both derive their id from the
+shared name ([above](#what-the-server-actually-sends)), and then the line does not say which folder survived. Two
+mods can also share a `guid` without being the same mod — a fork inherits it
 along with the manifest — so a shared guid is not proof of a duplicate, but it
 does clash for the data-block loader, which keys on the guid.
 
@@ -1006,8 +1059,10 @@ real cause. Details in [platforms and hosts](platforms.md).
 ### An idle server never simulates
 
 This is the single most misleading thing about server-side debugging. After world
-start the server settles at `timescale = 0` and stops simulating; its log stops
-growing at the same moment. Consequences:
+start the server settles at `timescale = 0` and stops simulating; the vanilla
+log stops growing at the same moment, as observed, though a mod's own lines need
+not ([below](#why-an-idle-server-stops-simulating--the-actual-condition)).
+Consequences:
 
 - **An absent log line proves nothing** unless a player was connected at the
   time. "My patch never logged" is not evidence the patch is dead.
@@ -1020,11 +1075,12 @@ growing at the same moment. Consequences:
 To prove a Harmony patch is live server-side, log from the **static constructor**
 of the `[HarmonyPatch]` class. An explicit static constructor suppresses
 `beforefieldinit`, so the line fires on the first touch of the class's statics —
-for a patch class that declares no `Prepare`, `TargetMethod(s)` or `Cleanup`,
-that is the first `Prefix()` call, rather than some unrelated point of type
-loading. Harmony calls those three while it processes the class, so with any of
-them the line proves the class was processed, not that the patch fired. Then
-connect a player so the systems actually run.
+for a patch class whose only Harmony members run with the target (`Prefix`,
+`Postfix`, `Finalizer`), that is the first such call, rather than some unrelated
+point of type loading. Harmony calls `Prepare`, `TargetMethod(s)`, `Cleanup` and
+any `Transpiler` while it processes the class, so with any of them the line
+proves the class was processed, not that the patch fired. Then connect a player
+so the systems actually run.
 
 The two mod log formats come from different loader *stages*, not from different
 builds — both processes write both. The first is written once per mod by
@@ -1042,11 +1098,17 @@ well and do not say so. Afterwards both processes log `Loading mod with ID
 <modId>` once per loaded mod, from `ModManager.Init()`, regardless of source. So
 `grep -E "(loaded|registered) mod "` is the one pattern that works on both sides
 — it is not the only one that names a mod, though: `not loading incompatible mod
-<name>` (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):7`),
+<name>` (`PugMod.Loader:Loader:AddMod(ModMetadata, string, long, bool, …):7`) and
 `skipping mod <name> because of missing dependency`
-(`PugMod.Loader:DependencySorter:SortMods:23`) and `failed to load mod <name> …`
-(`PugMod.Loader:SideLoader:Update:49`) each name one too, for their own failure
-case.
+(`PugMod.Loader:DependencySorter:SortMods:23`) each name one too, for their own
+failure case. On a client, `failed to load mod <name> from mod.io (<Profile>)`
+or `… from steam workshop (<Title>)` follows the first of those
+(`PugMod.Platform:ModIOLoader:Init:55`,
+`PugMod.Loader:SteamWorkshopLoader:InitAsync:60`) — the same incompatible mod,
+not a failure of its own. The side-loader's `failed to load mod <name> at
+<path>` (`PugMod.Loader:SideLoader:Update:49`) cannot fire: that loader passes
+`supportsCurrentVersion: true`, the only condition under which `AddMod`
+refuses.
 
 ### Warning: the lifecycle order was inverted through 1.2
 
@@ -1061,41 +1123,52 @@ since that process builds its own ServerWorld after `Init()` — and was a silen
 no-op on a dedicated server, with no error and no log line. `BurstDisabler` is
 the case this bites in practice; the mechanism and the fix belong to [Harmony and ECS](harmony-and-ecs.md).
 
-**A freshly started 1.3.0.5 server no longer inverts it.** Its own log, read
-2026-10-08, shows `Init()` after the ServerWorld exists and before the
-conversion that arms the worlds, because 1.3's `StartEcs` calls the loader's
-`Update` itself (`DedicatedServer/Pug.Other:ECSManager:StartEcs:38`). One server
-start is the evidence, and the SDK promises no ordering, so a mod still tagged
-for 1.2 keeps the fix.
+**A 1.3 server no longer inverts it, and the code forces only half of that.**
+The logs of a freshly started 1.3.0.5 server (read 2026-10-08) and a 1.3.1.3 one
+(2026-12-17) both show `Init()` after the ServerWorld exists and before the
+conversion that arms the worlds. The second half is forced for every mod loaded
+at start: 1.3's `StartEcs` calls the loader's `Update` itself before converting
+(`DedicatedServer/Pug.Other:ECSManager:StartEcs:38`). The first is not —
+`ModManager.Update` dispatches `Init()` too, every frame, so "after the
+ServerWorld" holds only while no such frame falls between the mod load and
+`StartEcs`, which is what those two server starts show and no more ([the chain](harmony-and-ecs.md#what-the-13-server-code-forces)).
+The SDK promises no ordering either, so a mod still tagged for 1.2 keeps the
+fix.
 
 If your mod is server-authoritative and works when you host but not against a
-dedicated server, start there. "Works for me in multiplayer" from someone
-hosting neither reproduces nor refutes it.
+1.2 dedicated server, start there; on 1.3 the order is not the first suspect.
+"Works for me in multiplayer" from someone hosting neither reproduces nor
+refutes it.
 
 ## How the server build actually differs
 
 The dedicated server is not a different game. Decompiling both installations of
-the same version and diffing them assembly by assembly, **127 of 132 curated
-assemblies come out identical** on 1.3.0.5 (117 of 122 on 1.2.1.5); the same five
-differ in both — `Pug.Other`, `WorldGen`, `Pug.Objects`, `Pug.Dev` and
-`PugMod.Loader`. Almost everything you learn from the client decompile is
-therefore true of the server as well.
+the same version and diffing them assembly by assembly, **126 of 131 curated
+assemblies come out identical** on 1.3.1.3 (127 of 132 on 1.3.0.5, 117 of 122 on
+1.2.1.5); the same five differ in all three — `Pug.Other`, `WorldGen`,
+`Pug.Objects`, `Pug.Dev` and `PugMod.Loader`. Almost everything you learn from
+the client decompile is therefore true of the server as well.
 
 The finer breakdown is from the 1.2.1.5 analysis and has not been recounted for
-1.3, whose `Pug.Other` diff runs to 13,369 changed lines. On 1.2.1.5, 43 types
-differed within `Pug.Other`, and most of that volume was not game logic: a
-generated type table, the client-only account/session layer, the Steam platform
-wrapper and the preferences manager. The modding-relevant residue was roughly
-450 lines across `NetworkingManager`, `NetworkCommandServerSystem`,
-`SerializeWorldSystem`, `SaveManager`, `ModManager`, `Manager`, `ECSManager`
-and others — the source list this is drawn from does not end there.
+1.3, whose `Pug.Other` diff runs to 13,514 changed lines on 1.3.1.3 (13,369 on
+1.3.0.5). That analysis counted 43 differing types within `Pug.Other` on
+1.2.1.5, by a method it did not record, so the count cannot be repeated as such;
+most of that volume was not game logic: a generated type table, the client-only
+account/session layer, the Steam platform wrapper and the preferences manager.
+The modding-relevant residue was roughly 450 lines across `NetworkingManager`,
+`NetworkCommandServerSystem`, `SerializeWorldSystem`, `SaveManager`,
+`ModManager`, `Manager`, `ECSManager` and others — the source list this is drawn
+from does not end there.
 
-The type inventory, recounted on 1.3.0.5, is lopsided in the direction you would
-expect: exactly **one server-exclusive type**, `NetworkUpdateServerLateSystem` (a
-`SystemBase` filtered to `ServerSimulation`, ordered last in the
-`SimulationSystemGroup` after `GhostSendSystem` and `RpcSystem`), against **18
-client-exclusive** ones — the account, lobby, authentication and cross-platform
-session types, plus four of the Discord integration.
+The type inventory, recounted on 1.3.0.5 and on 1.3.1.3, is lopsided in the
+direction you would expect: exactly **one server-exclusive type**,
+`NetworkUpdateServerLateSystem` (a `SystemBase` filtered to `ServerSimulation`,
+ordered last in the `SimulationSystemGroup` after `GhostSendSystem` and
+`RpcSystem`), against **18 client-exclusive** ones — the account, lobby,
+authentication and cross-platform session types, plus two of the Discord
+integration (`DiscordPlatform` and the `DiscordRichPresence` nested in it). This
+said four until 2026-12-18; the other two, `MessageBuilder` and `MessageType`,
+are nested in `PlayFabPartyNetworking`.
 
 ### Why an idle server stops simulating — the actual condition
 
@@ -1104,6 +1177,16 @@ pauses when the world has finished loading, **no connection exists**, and no sav
 is in flight; otherwise it resumes. So the server idles after world load until
 the first player connects and again once the last one has left, and resumes
 whenever a player connects or a save is pending.
+
+Paused is not stopped, though. `PauseWorld` disables the
+`SimulationSystemGroup` but still updates by hand, every frame, the network
+receive group, the RPC systems, `NetworkCommandServerSystem` and the entity
+command buffer systems around them
+(`DedicatedServer/Pug.Other:ECSManager:PauseWorld:5-21`) — which is how a joining
+player is heard at all — and `Time.timeScale = 0` does not stop a MonoBehaviour's
+`Update`, so every mod's `IMod.Update` keeps running too. A mod that logs from
+either keeps writing while the server idles; what stops is everything in the
+simulation group.
 
 ### The server builds no client world
 
@@ -1122,10 +1205,10 @@ Check for the call site, not for the definition.
 | Client | `<temporaryCachePath>/ModLoader/<mod name>` |
 | Server | `<temporaryCachePath>/ModLoader/DedicatedServer/<fresh GUID>` |
 
-The server never reuses a directory, so it accumulates one extract directory per mod per
-start. It also means a stale-extract problem cannot occur there — and any host
-patch that exists to repair a leftover extract directory is inert on the server
-side.
+The server never reuses a directory, so it accumulates one extract directory per
+start for every mod that ships scripts (one with `disableScripts` gets none). It
+also means a stale-extract problem cannot occur there — and any host patch that
+exists to repair a leftover extract directory is inert on the server side.
 
 ### The server renders, so it needs a graphics device
 
@@ -1161,10 +1244,13 @@ reports.
 
 **The array itself is not dead** — be precise here, because the obvious
 generalisation is wrong. It is allocated normally, still loaded from disk, and
-still read for `activatedCrystals`, `creationDate`, `iconIndex` and
-`ActivatedContentBundles`. A mod reading *those* through the save manager gets
-real data on a server. Only mode, name, seed, world-generation type and the
-assembled `WorldInfo` bypass it.
+still read for `activatedCrystals`, `creationDate` and `iconIndex`. A mod
+reading *those* through the save manager gets real data on a server. Mode, name,
+seed, world-generation type and the assembled `WorldInfo` bypass it, and
+`ActivatedContentBundles` is still written into it at every save
+(`DedicatedServer/Pug.Other:SaveManager:UpdateWorldInfo:7`) while nothing on
+the server reads it back: its one consumer, `GetContentBundlesFromWorldInfo`, has
+no call site in the server build. This said it was read until 2026-12-18.
 
 **Trap: the setters were not rewritten to match the getters.** `SetWorldMode`,
 `SetWorldName` and `SetWorldGenerationType` are character-identical to their
@@ -1178,7 +1264,9 @@ happens — it just cannot matter, for two independent reasons:
    parameterless overload delegates to it — so the value never reaches disk
    either.
 
-Configuration is the only path that reaches a server's world properties.
+Configuration is the only way in from outside to the properties these accessors
+serve; an existing world's seed comes from its save regardless
+([above](#getting-one-running)).
 
 **Trap: that error line is not your bug.** A mod calling `WriteWorldInfo` on a
 server plants `[Error] Trying to write world info as server` in the log. It
@@ -1200,8 +1288,16 @@ and the server still awards achievements to connected players through an
 `DedicatedServer/Pug.Other:AchievementSystem:TriggerAchievementForEveryone:1`).
 The RGB SDK library ships with the client installation and not with the server.
 
-A mod that triggers an achievement or drives peripheral lighting therefore calls
-something that exists on a server — the direct `TriggerAchievement` with an
-empty body there, so nothing happens — and a call to a `[Conditional]` overload
-is dropped from the mod's own compile unless the loader defines the symbol for
-it. Guard such calls, or keep them on the client side of your mod.
+A mod cannot use these entry points on either side. Both `TriggerAchievement`
+overloads are themselves `[Conditional("PUG_ACHIEVEMENTS")]`
+(`Pug.Other:AchievementsManager:TriggerAchievement(AchievementID):1`,
+`Pug.Other:AchievementsManager:TriggerAchievement(AchievementID, …):1`), and so
+are `RGBManager`'s `TriggerEvent`, `StartState` and `EndState`, on the client as
+much as on the server. The attribute acts on the caller's compile: the client's
+own game code keeps its calls because it was built with the symbols, while a
+mod's call is dropped when the loader compiles the mod, which defines no symbols
+of its own — `defineSymbols` is empty in `RoslynCSharpSettings.asset`, and the
+only additions are whatever the `PUG_MOD_CSHARP_DEFINES` environment variable
+names (`PugMod.Loader:Loader:Reload:25`). Keeping such a call on the client side
+of a mod does not rescue it; until 2026-12-18 this said it would. That is read
+from the code and the language rule, not observed in a running game.
