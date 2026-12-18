@@ -1213,7 +1213,9 @@ on `renderOnStart`. With the flags an always-on HUD wants anyway — `renderOnSt
 outlive every toggle. So the empty-Rect window opens exactly **once per session**, on the
 first frame the element is drawn, and not on any later re-show.
 
-**Online, it may be measuring three dots.** This one is invisible in singleplayer:
+**Online, it may be measuring three dots.** This one is invisible in singleplayer,
+because the check runs only when the session is not offline
+(`Pug.Other:PugText:Render(bool, …):36`):
 
 ```csharp
 if (checkForProfanity && _needsProfanityCheck && !Manager.networking.OfflineSession)
@@ -1221,7 +1223,7 @@ if (checkForProfanity && _needsProfanityCheck && !Manager.networking.OfflineSess
     parentalControlManager.RestrictInput(displayedTextString, delegate(string result) { … });
     if (!gotResult)                       // the callback did not answer synchronously
     {
-        displayedTextString = "...";      // Pug.Other:351884
+        displayedTextString = "...";
         OnProfanityChecked(rewindEffectAnims, activate);
     }
     return;
@@ -1230,11 +1232,12 @@ if (checkForProfanity && _needsProfanityCheck && !Manager.networking.OfflineSess
 
 A `PugText` with `checkForProfanity: 1` hands its string to the platform's parental
 control on every *changed* string, and when that does not answer on the spot, CK draws
-`"..."` and lays the Rect out for three dots. Anything positioned against that width
-lands wrong for as long as the check takes — in an online session only, so a
-singleplayer pass over the same UI will never show it. **Leave `checkForProfanity: 0` on
-anything a mod generates itself**; the flag exists for text a player typed, and it is
-already `0` on the vanilla prefabs a HUD is usually cloned from.
+`"..."` (`Pug.Other:PugText:Render(bool, …):52`) and lays the Rect out for three dots.
+Anything positioned against that width lands wrong for as long as the check takes — in
+an online session only, so a singleplayer pass over the same UI will never show it.
+**Leave `checkForProfanity: 0` on anything a mod generates itself**; the flag exists for
+text a player typed, and it is already `0` on the vanilla prefabs a HUD is usually
+cloned from.
 
 ## Sharing a corner with another mod's HUD
 

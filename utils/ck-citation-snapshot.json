@@ -3338,6 +3338,12 @@
     "Pug.Other:PugText:Render(bool, \u2026):32": [
       "dimensions = Rect.zero;"
     ],
+    "Pug.Other:PugText:Render(bool, \u2026):36": [
+      "if (checkForProfanity && _needsProfanityCheck && !Manager.networking.OfflineSession)"
+    ],
+    "Pug.Other:PugText:Render(bool, \u2026):52": [
+      "displayedTextString = \"...\";"
+    ],
     "Pug.Other:PugText:RenderDynamicText:17": [
       "PugTextStyle.VerticalAlignment verticalAlignment = ((displayedTextStringLinesAmount <= 1) ? PugTextStyle.VerticalAlignment.center : style.verticalAlignment);"
     ],
