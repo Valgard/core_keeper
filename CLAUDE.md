@@ -129,7 +129,7 @@ Read it rather than reproducing it here; what follows is what this file adds.
 
 ### Manifest fields — edit the `.asset`, not `ModManifest.json`
 A mod's `ModManifest.json` is **build-generated** from its ModBuilderSettings
-`.asset` (`unity/<Mod>/<Mod>.asset`, the `ModMetadata` block: `name`,
+`.asset` (`unity/<Mod>.asset`, the `ModMetadata` block: `name`,
 `displayName`, `requiredOn`, `dependencies`, …). The build writes the real
 manifest (with computed file GUIDs + AssetBundle entries) into the output dir;
 the loader reads *that* via `JsonUtility.FromJson<ModMetadata>`. A hand-authored
