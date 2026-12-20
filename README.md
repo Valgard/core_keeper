@@ -235,7 +235,7 @@ Three things are generated rather than written by hand:
   in one of the first lines, and a new game build invalidates it in every mod
   at once. It collapses to `1.2.x` only when that claim checks out against
   `utils/ck-game-versions.json`, the list of builds that shipped; otherwise it
-  prints the exact span.
+  prints the exact span, or for a single build its update and the tested build.
 * **The download and source links**, from `MOD_NAME_ID`. Both are bracketed so
   neither adds an embed. The mod.io link used to be left bare on purpose, to
   buy the post one preview card — but mod.io serves its own corporate card

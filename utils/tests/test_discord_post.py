@@ -84,6 +84,26 @@ def test_version_line_falls_back_to_a_span_when_a_known_build_is_unsupported():
     )
 
 
+def test_version_line_names_the_update_when_one_build_is_supported():
+    """A single build is no range: `1.3.1.3 – 1.3.1.3` reads like a broken post."""  # noqa: RUF002
+    supported = ["1.3.1.3"]
+    known = ["1.3.1.3", "1.3.1.2", "1.3.0.6"]
+
+    assert dp.version_line(supported, known) == (
+        "**Compatible with Core Keeper 1.3.1** — tested on 1.3.1.3."
+    )
+
+
+def test_version_line_names_one_build_once_when_it_is_the_whole_minor():
+    """The collapsed `1.3.x` line must not say "1.3.0.1 through 1.3.0.1" either."""
+    supported = ["1.3.0.1"]
+    known = ["1.3.0.1", "1.2.1.5"]
+
+    assert dp.version_line(supported, known) == (
+        "**Compatible with Core Keeper 1.3.x** — tested on 1.3.0.1."
+    )
+
+
 # The two normalisation properties below were already implemented when their
 # tests were written, so they are regression guards rather than test-driven
 # behaviour. They stay because both are one edit away from breaking silently.

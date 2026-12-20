@@ -63,7 +63,9 @@ def _fmt(parts):
 def version_line(supported, known):
     """The post's first line, from the builds this mod supports."""
     sup = sorted(_norm(v) for v in supported)
-    span = f"tested on {_fmt(sup[0])} through {_fmt(sup[-1])}"
+    span = f"tested on {_fmt(sup[0])}"
+    if sup[-1] != sup[0]:
+        span += f" through {_fmt(sup[-1])}"
     # `1.2.x` claims one whole minor, so it needs two things to be true: every
     # supported build sits in that minor -- otherwise the claim contradicts its
     # own span -- and no build of it is left out, or the mod would advertise
@@ -74,6 +76,10 @@ def version_line(supported, known):
         in_minor = {v for v in (_norm(k) for k in known) if v[:2] == (major, minor)}
         if in_minor <= set(sup):
             return f"**Compatible with Core Keeper {major}.{minor}.x** — {span}."
+    # A single build is no range. It is named by its update -- the three
+    # components the game compares -- with the tested build beside it.
+    if sup[0] == sup[-1]:
+        return f"**Compatible with Core Keeper {_fmt(sup[0][:3])}** — {span}."
     # en dash: deliberate range typography in the rendered post, not a stray character
     return f"**Compatible with Core Keeper {_fmt(sup[0])} – {_fmt(sup[-1])}**"  # noqa: RUF001
 
