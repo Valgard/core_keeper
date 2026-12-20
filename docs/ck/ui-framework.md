@@ -921,22 +921,29 @@ version, its list screen) are known to be taken.
 instantiated `Manager.menu.optionsMenu` in a postfix is too late for the
 automatic collection — `RadicalMenu.Awake` has run, your row is not in
 `menuOptions`, and it renders as a visible entry with no highlight that no arrow
-key reaches. Inject into the *prefab* from the `Init` prefix instead, or
-register the live row yourself with `SetParentMenu(menu)` and an entry in
+key reaches. Inject into the *prefab* from the `Init` prefix instead (cloning the row [parentless](#traps-when-cloning-menu-objects)),
+or register the live row yourself with `SetParentMenu(menu)` and an entry in
 `menu.menuOptions`, at the index it has on screen. NameChests does that on the
 UI options screen, with `Add`, because its rows are the last ones there.
 
 ### Traps when cloning menu objects
 
-**`Object.Instantiate(gameObject, parent)` threw an NRE when cloning a menu
-option row.** Why is **unverified**. This passage blamed the overload for waking
-the clone mid-way, before its `PugText` exists, until 2026-12-20; but the game
-clones whole active menus with it (`Pug.Other:MenuManager:InstantiateMenu:3`),
-and `ResetEffect` only warns about a missing text. The installed mods that clone
-single rows with this overload (HealthBars, NameChests, BackpackConsume, Mod
-Settings Menu) all end up with an *inactive* clone, through an inactive target
-menu or an inactive template. Cloning **parentless** and reparenting afterwards
-sidesteps it either way:
+**`Object.Instantiate(gameObject, parent)` cannot clone into a prefab.** When
+`parent` belongs to a prefab asset, as in the `optionsMenuPrefab` an `Init`
+prefix works on, Unity refuses it, logs `Cannot instantiate objects with a
+parent which is persistent. New object will be created without a parent.`, and
+puts the clone at the root of the scene. The prefab never gets the row. Measured
+2026-12-20 on 1.3.1.3-35bc with a side-loaded probe in a `MenuManager.Init`
+prefix. That is the call with which Mod Settings Menu once met a
+NullReferenceException. Until 2026-12-20 this passage blamed the overload for
+waking the clone before its `PugText` existed. Where the exception itself came
+from was not reproduced: the probe destroyed its clone at once. Into an open
+live menu the overload does what it says: the same probe got an active clone of
+an options row back, with nothing logged during the call; it destroyed that one
+in the same frame too, and such a row is not registered with the menu ([above](#adding-an-entry-to-the-options-menu)).
+The game clones whole menus with it as well
+(`Pug.Other:MenuManager:InstantiateMenu:3`). For a prefab, clone **parentless**
+and reparent afterwards:
 
 ```csharp
 var clone = Object.Instantiate(originalTransform);   // no parent argument
@@ -2359,16 +2366,20 @@ glyphs take their colour from it. The `AddInfoText` overload the recipe calls is
 no cause either: it passes `setColorFromRarity: false`, so the rarity colour
 that the long overload writes never comes into play.
 
-The way round CoreLib follows from the code, and whether it works in game is
-**unverified**: colour the line after `AddInfoText` returns, the way the long
-overload applies the rarity colour after the render — `style.color`, then
-`SetTempColor` (`Pug.Other:ChatWindow:AddInfoText(string[], Rarity, …):10-11`) —
-and the way CoreLib colours its own replies
+The way round CoreLib is to colour the line after `AddInfoText` returns, the way
+the long overload applies the rarity colour after the render — `style.color`,
+then `SetTempColor`
+(`Pug.Other:ChatWindow:AddInfoText(string[], Rarity, …):10-11`) — and the way
+CoreLib colours its own replies
 (`ChatWindowPatch.cs:ChatWindowPatch:SendMessage:8`). `AddInfoText` returns
 nothing, so keep the `PugText` your `AllocPugText` postfix receives as
 `__result`. Set a colour on every line, white included: a line comes back from
 its pool with the style it last had (`Pug.Other:ChatWindow:AllocPugText:12`),
-and without the command module nothing resets it.
+and without the command module nothing resets it. Measured 2026-12-20 on
+1.3.1.3-35bc with a side-loaded probe in a local world, with CoreLib's command
+module loaded: a line coloured this way stayed yellow in its style and its first
+glyph for the three seconds the probe read them, and on a screenshot taken while
+it faded, while the probe's uncoloured second line came out white.
 
 The inline tag `[#RRGGBBAA]text[/]` does colour its span, but only when
 `style.supportColorTags` is set on the instance
@@ -2439,8 +2450,7 @@ included.
 category `gameplay`, and `RadicalMenu.Activate` switches every map with that tag
 off while a world is loaded
 (`Pug.Other:MenuManager:DisableDefaultMapCategory:3-10`), until the last menu
-has closed. So inside a menu the poll above answers on the title screen only.
-Read from the source, not tried in game; what to use in a menu is [below](#which-input-actions-you-can-use-inside-a-menu).
+has closed. So inside a menu the poll above answers on the title screen only. Measured 2026-12-20 on 1.3.1.3-35bc with a side-loaded probe, keyboard and mouse only: in the title screen's options menu the action answered and its map was on; in a world's pause menu its map was off and the action stayed silent. What to use in a menu, and how to switch the map back on, is [below](#which-input-actions-you-can-use-inside-a-menu).
 
 **Trap: do not mirror the key into your own config file.** Storing a
 `KeyboardKeyCode` / `ModifierKey` in a `.cfg` just to seed
@@ -2822,10 +2832,14 @@ no such tag. Two things follow:
   said until 2026-12-20. It sits in `ControlMapperUI`, and vanilla polls it on
   the Controls screen
   (`Pug.ControlMapping:ControlMappingMenu:PollForInput:1-19`) and in the
-  calibration menu only. But by the asset and the code it should answer in any
-  menu, on the `R` key and on the pad button 223 uses — which is what the
+  calibration menu only. But it answers in an ordinary menu too, on the `R` key
+  and, by the asset, on the pad button 223 uses — which is what the
   `RESET_DEFAULTS` glyphs draw, and it has the keyboard default 223 lacks.
-  Whether it does in game is **unverified**.
+  Measured 2026-12-20 on 1.3.1.3-35bc with a side-loaded probe, keyboard and
+  mouse only: `R` raised 300 in the title screen's options menu and in a world's
+  pause menu; the pad button was not tried. Vanilla uses it for resets only, of
+  every binding on the Controls screen and of one axis in the calibration menu,
+  so keep it for a reset of your own.
 
 **A rebindable key in your own menu needs its map switched back on.** A CoreLib
 action is visible and rebindable in Controls, but its map is tagged `gameplay`,
@@ -2834,9 +2848,14 @@ section recommended the action without saying so. By the source,
 `Manager.input.EnableControlMap("MyMod")`
 (`Pug.Other:InputManager:EnableControlMap:1`) after `base.Activate()` turns that
 one map back on; it is the call the game itself uses once the last menu has
-closed. That it answers in a menu in game is **unverified**. Mod Settings Menu
-reads `Input.GetKeyDown(KeyCode.R)` instead, gated on its screen being the top
-menu. That works, and the key is neither shown nor rebindable in Controls.
+closed. Measured 2026-12-20 on 1.3.1.3-35bc with a side-loaded probe, keyboard
+and mouse only: in a world's pause menu the probe's own map was off and its
+action silent; after the call the map was on and the action answered. That it
+stays on when another menu opens above yours was not tried, and from the source
+it does not. Mod Settings Menu's development version reads
+`Input.GetKeyDown(KeyCode.R)` instead, and action 223 for the pad, gated on its
+screen being the top menu. That works, and the key is neither shown nor
+rebindable in Controls.
 
 ## Redirecting menu input — how a "mode" is possible
 
@@ -3557,7 +3576,8 @@ Coordinates to keep straight:
 page under the player's cursor. Keyboard and controller navigation leave the
 flag false. `MoveScrollToIncludePosition` self-gates internally to keyboard
 menu-up/down and controller input, but a direct `MoveScroll` does not — gate it
-explicitly.
+explicitly. How long the flag itself can lag behind the mouse is two paragraphs
+down.
 
 **Read that self-gate before relying on it, because it is narrower than its
 name.** The full condition (`Pug.Other:UIScrollWindow:MoveScrollToIncludePosition:3`) is
@@ -3580,21 +3600,26 @@ do the arithmetic and call `MoveScroll` yourself.
 **But know what that flag actually answers.** It reports the input *mode* the
 system is currently in — Rewired's last active controller, a sticky state that
 changes on device events — not whether the thing happening right now came from
-the pointer. Whether moving the mouse after a key press flips it at once, or a
-hover can arrive while the flag still says keyboard, is **unverified**: Rewired
-decides when a movement counts as activity, and it is not in the decompile. For
-scroll-follow a lag is harmless and even correct: the question there really is
-"which mode is the player in". It is the wrong instrument for "was this
-particular `OnSelected` caused by a hover?", and where it lags, using it that
-way produces a bug that only appears *after* the player has touched the keyboard
-— the worst kind to reproduce, because the obvious test (move the mouse, watch
-what happens) passes from a cold start. When you need that distinction, carry it
-yourself: set a flag around your own `SelectNextIndex`/`SelectPrevIndex`
-overrides, where the calling path is known for certain, instead of asking the
-input system to guess. With `useUIElementsForNavigation` left and right move the
-selection too, through `SkimLeft`/`SkimRight` (up and down in a menu with
-`placeOptionsHorizontally`), and those two cannot be overridden: patch them, or
-take the direction in the option's `NavigateInternally`.
+the pointer, and it can say "not the mouse" while a hover is selecting. Measured
+2026-12-20 on 1.3.1.3-35bc with a side-loaded probe, keyboard and mouse only:
+`SystemIsUsingMouse()` was already `false` when the game reached the title
+screen, since it returns `false` while no device has been active
+(`Pug.Other:InputManager:SystemIsUsingMouse:3-8`). It stayed `false` through 15
+hover selections in the title screen's options menu and 21 in a world's pause
+menu, so moving the mouse did not flip it there. It turned `true` twice, each
+time with the mouse at rest just before a menu closed; the probe did not log
+clicks, so what flipped it is not known. So the flag lags behind the mouse, not
+only after the keyboard: in that run it answered "not the mouse" from the start
+until something other than movement changed it. It is the wrong instrument for
+"was this particular `OnSelected` caused by a hover?", and using it that way
+produces a bug that a test which only moves the mouse does not tell apart from
+correct behaviour. When you need that distinction, carry it yourself: set a flag
+around your own `SelectNextIndex`/`SelectPrevIndex` overrides, where the calling
+path is known for certain, instead of asking the input system to guess. With
+`useUIElementsForNavigation` left and right move the selection too, through
+`SkimLeft`/`SkimRight` (up and down in a menu with `placeOptionsHorizontally`),
+and those two cannot be overridden: patch them, or take the direction in the
+option's `NavigateInternally`.
 
 ### Rows taller than the window
 

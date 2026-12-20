@@ -1552,6 +1552,14 @@
     "Pug.Other:InputManager:SystemIsUsingMouse:1": [
       "public bool SystemIsUsingMouse()"
     ],
+    "Pug.Other:InputManager:SystemIsUsingMouse:3-8": [
+      "Rewired.Controller lastActiveController = system.controllers.GetLastActiveController();",
+      "if (lastActiveController == null)",
+      "{",
+      "return false;",
+      "}",
+      "return lastActiveController.type == ControllerType.Mouse;"
+    ],
     "Pug.Other:InputManager:SystemPrefersKeyboardAndMouse:1": [
       "public bool SystemPrefersKeyboardAndMouse()"
     ],
