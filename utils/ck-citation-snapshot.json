@@ -1006,8 +1006,14 @@
     "Pug.Other:CraftingHandler:GetRecipeInfo(int):1": [
       "public RecipeInfo GetRecipeInfo(int index)"
     ],
+    "Pug.Other:CraftingUIBase:ActivateRecipeSlot:10": [
+      "if (Manager.ui.craftingMaterialsAreNotRequired || activeCraftingHandler.HasMaterialsInCraftingInventoryToCraftRecipe(visibleSlotIndex, checkPlayerInventoryToo: true, nearbyChests))"
+    ],
     "Pug.Other:CraftingUIBase:ActivateRecipeSlot:123": [
       "mouseInventoryHandler.CraftItem(player, objectID, amount, num3);"
+    ],
+    "Pug.Other:CraftingUIBase:ActivateRecipeSlot:33": [
+      "for (int num2 = 10; num2 >= 2; num2--)"
     ],
     "Pug.Other:CraftingUIThemeType:DangerousUsage:1": [
       "DangerousUsage"
@@ -1511,6 +1517,9 @@
     "Pug.Other:InventoryUtility:2": [
       "public static class InventoryUtility"
     ],
+    "Pug.Other:InventoryUtility:ActivateRecipeSlot:18": [
+      "if (requiredObjectsToCraft.Length == 1 && HasMaterialsInCraftingInventoryToCraftRecipe(in inventoryHandlerShared, craftingEntity, playerEntity, inventoryEntities, requiredObjectsToCraft, multiplier))"
+    ],
     "Pug.Other:InventoryUtility:CanCraft(CraftingCD, \u2026):2": [
       "public static bool CanCraft(in CraftingCD crafting, BufferLookup<ContainedObjectsBuffer> containedObjectsBufferLookup, ComponentLookup<CookingIngredientCD> ingredientLookup, ComponentLookup<ObjectCategoryTagsCD> objectCategoryTagsLookup, PugDatabase.DatabaseBankCD databaseBankCD, Entity mainEntity, ObjectDataCD mainEntityObjectData, NativeList<Entity> inventoryEntities, CanCraftObjectsBuffer objectToCraft, float costMultiplier = 1f)"
     ],
@@ -1528,6 +1537,9 @@
     ],
     "Pug.Other:InventoryUtility:GetRecipeInfo(PugDatabase.DatabaseBankCD, ObjectID, \u2026):3": [
       "if (PugDatabase.HasObject(objectId, databaseBankCD.databaseBankBlob))"
+    ],
+    "Pug.Other:InventoryUtility:HasMaterialsInCraftingInventoryToCraftRecipe(BufferLookup<ContainedObjectsBuffer>, \u2026):7": [
+      "if (objectID == ObjectID.None)"
     ],
     "Pug.Other:LinearLayoutUIComponent:AdjustForChildPivot:10": [
       "x += num / 2f;"
@@ -3690,6 +3702,12 @@
     ],
     "Pug.Other:RecipeInfo:requiredObjectsToCraft:1": [
       "public List<CraftingObject> requiredObjectsToCraft => _objectInfo.requiredObjectsToCraft;"
+    ],
+    "Pug.Other:RecipeSlotUI:UpdateSlot:30": [
+      "if (activeCraftingHandler != null && activeCraftingHandler.HasMaterialsInCraftingInventoryToCraftRecipe(base.inventorySlotIndex, checkPlayerInventoryToo: true, activeCraftingHandler.GetNearbyChests()))"
+    ],
+    "Pug.Other:RecipesUI:GetRecipesLength:7": [
+      "return Mathf.Min(craftingCategoryWindowInfo.endSlotIndex + 1 - startSlotIndex, base.MAX_SLOTS);"
     ],
     "Pug.Other:RecipesUI:ShowContainerUI:23": [
       "if (showEmptySlots || (recipeInfo.isValid && recipeInfo.objectID != ObjectID.None))"

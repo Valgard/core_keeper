@@ -250,17 +250,23 @@ Harmony patch. The path is `InventoryUpdateSystem` → `ProcessCraftingJob` →
 `Pug.Other:InventoryUpdateSystem:OnUpdate:34`, calling `InventoryUtility.Craft`
 at `Pug.Other:ProcessCraftingJob:Execute:32`).
 
-**The distinction that matters is which `BurstDisabler` call.**
-`DisableBurstForSystem<InventoryUpdateSystem>()` is not expected to reach it: it
-takes the *system's* `OnUpdate` off Burst and does not complete the job it
-schedules, and on `EquipmentUpdateSystem`, whose work sits in a nested job the
-same way, no patch inside that job fired with it. A nested job needs
+**The distinction that matters is which `BurstDisabler` call.** Only the
+`AndJobs` one reaches the craft path, measured with a probe mod on a 1.3.1.3
+dedicated server (2026-12-20) over 200 updates of the system in each state. With
+Burst on, neither a prefix on the system's `OnUpdate` nor one on
+`ProcessCraftingJob.Execute` fired. After
+`DisableBurstForSystem<InventoryUpdateSystem>()` the first fired on every update
+and the second never: that call takes the *system's* `OnUpdate` off Burst and
+does not complete the job it schedules. After
 `DisableBurstForSystemAndJobs<T>()`
 (`PugMod.SDK.Runtime:BurstDisabler:DisableBurstForSystemAndJobs(bool):1`), which
-additionally completes the system's job dependency inside the un-Bursted window;
-on `EquipmentUpdateSystem` that made the patches fire ([Harmony and ECS](harmony-and-ecs.md#nested-jobs-need-the-andjobs-variant) has
-both measurements and how it works). Whether it does the same for the craft path
-is **unverified**.
+additionally completes the system's job dependency inside the un-Bursted window,
+both fired on every update, and a craft queued by the probe reached a prefix on
+`InventoryUtility.Craft`. The probe drove those updates itself, with no player
+connected, and armed the running world with `BurstDisabler.AddWorld` after each
+call: a registration alone changes nothing in a world that already exists.
+`EquipmentUpdateSystem`, whose work sits in a nested job the same way, behaves
+alike ([Harmony and ECS](harmony-and-ecs.md#nested-jobs-need-the-andjobs-variant), which also has how it works).
 
 Bake time remains the seam this chapter recommends: one edit at conversion time,
 against a per-craft patch on a hot simulation path that has to be taken off Burst
@@ -275,27 +281,42 @@ elements are `{ objectName: string, amount: int }`.
 
 **Since 1.3 the prefab also needs an `EntityAuthoringDataBlock`, or the item is
 missing from the database bank** — the ECS-side catalogue that crafting and the
-recipe slots read; it still reaches the managed `objectsByType` ([below](#seeding-an-item-hides-its-recipe-from-the-managed-catalogue)).
+recipe slots read. It is missing from the managed `objectsByType` as well, which
+skips an object whose ID is `None` ([below](#seeding-an-item-hides-its-recipe-from-the-managed-catalogue)), unless it got an ID some other way:
+its name was seeded, or a converted prefab references it.
 `PugDatabasePostConverter` builds the database bank from
 `ScriptableData.GetDataBlocks<EntityAuthoringDataBlock>()` and nothing else
 (`Pug.Other:PugDatabasePostConverter:PostConvert:10`); through 1.2 the prefab
 list also took in the loader's `Manager.mod.ExtraAuthoring`, which is why a 1.2
 mod needed no block.
 
-What a missing block looks like was measured in `caveling-divining-rod` on
-1.3.0.2, with CoreLib's `EntityModule` loaded: the rod still resolved to an
-`ObjectID` — which path assigned it is **unverified**; any converted
-`ObjectAuthoring` prefab gets one, whether a block or another prefab pulled it
-into the conversion ([below](#where-a-modded-items-objectid-comes-from)) — so its Iron Workbench recipe resolved
-(`moddedObjectID` goes through `API.Authoring.GetObjectID`,
-`Pug.ECS.Conversion:InventoryConverter:AddRecipe:5`) and an extra crafting
-window opened, because that test only asks for a non-`None` ID
+What a missing block looks like was seen in `caveling-divining-rod` on 1.3.0.2,
+with CoreLib's `EntityModule` and the spare windows of Simple Crafting Pool
+Extender loaded: an extra crafting window opened at the Iron Workbench, the slot
+inside it stayed empty, and nothing could be crafted. No error was logged;
+without a spare window the same list logs `Not enough SimpleCraftingUIs` and
+opens nothing. **The likeliest explanation is that the rod had no `ObjectID`**,
+though no log of that session records one or its absence. A prefab that no block
+and no converted prefab refers to is never converted, so nothing writes its name
+into the lookup ([below](#where-a-modded-items-objectid-comes-from)). A probe mod on a 1.3.1.3 dedicated server (2026-12-20)
+passed such a prefab to `RegisterAuthoringGameObject`, which is what the loader
+does with every bundle prefab that has entity data: after the startup conversion
+`API.Authoring.GetObjectID` still returned `None` for it, while the same item
+with a block had an ID. The rod's recipe entry, which names it through
+`moddedObjectID`, would then have baked as `None`
+(`Pug.ECS.Conversion:InventoryConverter:AddRecipe:5`), and the window opened all
+the same because the check for it reads into the next category's entries
+([below](#how-a-station-window-lays-out-the-list-six-slots-three-windows)). (Until 2026-12-20 this section took the open window as proof that the
+rod had resolved to an `ObjectID`, and left open which path had assigned it.)
+
+A *seeded* item without a block looks the same there for a different reason, and
+opens the window at any station. It has an ID, so its entry passes the window's
+test, which only asks for a non-`None` one
 (`Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:18`, the check at
-`Pug.Other:SimpleCraftingUIContainer:AnyAvailableRecipeInRange:6`). The slot
-inside it stayed empty, because drawing one asks the bank
-(`PugDatabase.HasObject`,
-`Pug.Other:InventoryUtility:GetRecipeInfo(PugDatabase.DatabaseBankCD, ObjectID, …):3`),
-and nothing could be crafted. No error was logged.
+`Pug.Other:SimpleCraftingUIContainer:AnyAvailableRecipeInRange:6`), but drawing
+the slot asks the bank (`PugDatabase.HasObject`,
+`Pug.Other:InventoryUtility:GetRecipeInfo(PugDatabase.DatabaseBankCD, ObjectID, …):3`).
+That half is read from the code.
 
 **The third-party item mods examined here ship the block as an asset.**
 StoragePlus, ChestsGalore, DoubleChest, Extra Pouches and MoreScenes all carry
@@ -329,9 +350,16 @@ CoreLib 5.0.1 creates its workbench blocks with the two-argument form, which
 - **It has to be `EarlyInit`.** Runtime blocks are refused once ScriptableData
   has started loading — the loader throws and says so
   (`PugMod.Loader:RuntimeDataBlocks:EnsureRegistrationOpen:9`).
-- **Take the prefab from `LoadedMod.Assets`.** In `caveling-divining-rod`,
-  `AssetBundle.LoadAsset<GameObject>("<prefab name>")` returned null in game
-  for a prefab that `Assets` contained; why is **unverified**.
+- **Take the prefab from `LoadedMod.Assets`, or load it by its full path.**
+  `AssetBundle.LoadAsset<GameObject>("<prefab name>")` returns null, as
+  `caveling-divining-rod` found in game. The SDK builds its bundles with Unity's
+  Scriptable Build Pipeline, whose bundles answer only to the exact path an
+  asset was built from, case included, unless the build assigns other names,
+  which `ModBuilder` does not; the pipeline's upgrade guide lists loading by
+  file name, with or without the extension, as switched off. Measured in the
+  Editor with the SDK's versions (6000.0.59f2, pipeline 2.4.2): a bundle holding
+  a single prefab returned it for `Assets/…/Thing.prefab` and null for `Thing`
+  and `Thing.prefab`, and the rod's published bundle did the same.
 - `First` throws when the prefab is missing, with a message that names no
   prefab, so a real mod should test and log instead — as `caveling-divining-rod`
   does. From `EarlyInit` the loader logs every exception
@@ -404,11 +432,13 @@ client and dedicated server alike:
    (`Pug.Other:ModManager:EarlyInit:7`) only lists a prefab in `ExtraAuthoring`.
    Startup enqueues only the server authoring prefab
    (`Pug.Other:ECSManager:Init:24`) and hands `ExtraAuthoring`, after the
-   conversion, to `PugDatabase.UpdateEntityMonos` (`Pug.Other:ECSManager:Init:26`),
-   which reads the prefabs' `ObjectInfo` rather than converting them; no other
-   use of the list in the decompile enqueues it. That is the likeliest reading of
-   the blockless rod above, which resolved to an ID all the same; which reference
-   pulled it in is **unverified**.
+   conversion, to `PugDatabase.UpdateEntityMonos`
+   (`Pug.Other:ECSManager:Init:26`), which reads the prefabs' `ObjectInfo`
+   rather than converting them; no other use of the list in the decompile
+   enqueues it. So an unseeded prefab that no block and no converted prefab
+   refers to gets no `ObjectID` — measured [above](#adding-an-item-and-making-it-craftable) with a prefab passed to that
+   same call. A seeded one still resolves to its seed, with no converted object
+   behind it.
 5. `API.DataBlocks.CreateRuntimeInstance<T>(modId)` — the one-argument form,
    which CoreLib 5.0.0 used for its generated workbenches — gives
    the block a fresh `Guid.NewGuid()`
@@ -592,21 +622,35 @@ through the same lookup
 (`Pug.ECS.Authoring:ObjectAuthoring:ObjectAuthoringToObjectInfo:47`). At that
 moment the lookup holds only pre-seeded names: vanilla names arrive during the
 conversion (`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:6`). An
-unseeded modded item is still `None` there and skipped; it enters the catalogue
-at the `ExtraAuthoring` pass instead — every bundle prefab with entity data is
-in that list (`Pug.Other:ModManager:EarlyInit:7`) — when all names resolve, so
-its recipe is complete. A seeded one is taken at the first pass, with
-**`ObjectID.None` for every vanilla ingredient**, and because both passes
-`TryAdd`, the complete entry from the second pass is dropped. Crafting is
+unseeded modded item with a block is still `None` there and skipped; it enters
+the catalogue at the `ExtraAuthoring` pass instead — every bundle prefab with
+entity data is in that list (`Pug.Other:ModManager:EarlyInit:7`) — when all
+names resolve, so its recipe is complete. A seeded one is taken at the first
+pass, with **`ObjectID.None` for every vanilla ingredient**, and because both
+passes `TryAdd`, the complete entry from the second pass is dropped. Crafting is
 unaffected, because the ECS side resolves the recipe during conversion. The
 managed recipe is not only a mods' concern: vanilla's own
 `CraftingHandler.RecipeInfo` exposes it
-(`Pug.Other:RecipeInfo:requiredObjectsToCraft:1`), and a processing station
-checks materials against it before sending the craft of a single-ingredient
-recipe (`Pug.Other:ProcessResourcesCraftingUI:ActivateRecipeSlot:8`); with a
-seeded item that path is **unverified**. Measured in Complete Tools on 1.3.0.6:
-Item Browser threw a `NullReferenceException` in `ObjectUtility.GetValue` on
-opening its Items tab, and switching Complete Tools off made it go away.
+(`Pug.Other:RecipeInfo:requiredObjectsToCraft:1`), and the client checks
+materials against it before it sends a craft, at a processing station
+(`Pug.Other:ProcessResourcesCraftingUI:ActivateRecipeSlot:8`) as at a crafting
+station (`Pug.Other:CraftingUIBase:ActivateRecipeSlot:10`). **That check skips
+an ingredient that is `None`**
+(`Pug.Other:InventoryUtility:HasMaterialsInCraftingInventoryToCraftRecipe(BufferLookup<ContainedObjectsBuffer>, …):7`).
+So of a seeded item's recipe the client checks only the ingredients that did
+resolve. If none did, the item always looks affordable: its slot is drawn as
+craftable (`Pug.Other:RecipeSlotUI:UpdateSlot:30`), and a click is sent without
+the materials. From the code, nothing is made for free: the server takes the
+recipe from the bank, where the ingredients are resolved, and drops a request
+without the materials (`Pug.Other:InventoryUtility:ActivateRecipeSlot:18` for a
+processing station). A single craft the player can afford still goes through.
+The modifier click that crafts up to ten at a crafting station may not: the
+client steps down from ten to the largest amount the same check accepts
+(`Pug.Other:CraftingUIBase:ActivateRecipeSlot:33`), which for a stackable item
+with no resolved ingredient is always ten, and the server refuses all ten when
+the materials cover fewer. Measured in Complete Tools on 1.3.0.6: Item Browser
+threw a `NullReferenceException` in `ObjectUtility.GetValue` on opening its
+Items tab, and switching Complete Tools off made it go away.
 
 **Seed the ingredient names as well.** A vanilla object's lookup name is its
 enum constant's name (`Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:3`), so
@@ -616,14 +660,21 @@ Item Browser complete recipes again, with no exception, on the next launch. That
 covers vanilla ingredients only: an ingredient that is another mod's item is not
 in the enum and stays `None` unless that mod seeds it.
 
-**From the code, a later seeding point would avoid the problem altogether.**
+**A later seeding point avoids the problem for any prefab the loader has
+registered**, which every bundle prefab with entity data is.
 `ECSManager.BeforeInitialEntityConversion` fires after the snapshot and before
 the startup conversion (`Pug.Other:ECSManager:Init:22`,
-`Pug.Other:ECSManager:Init:23`, the same in the dedicated-server tree). An item
-seeded from a handler for it would still convert under its seed, since the
-preferred index is read when the queue reaches the prefab; it would be skipped
-by the snapshot as `None` and enter the catalogue at the `ExtraAuthoring` pass,
-with every ingredient resolved. Whether that holds in game is **unverified**.
+`Pug.Other:ECSManager:Init:23`, the same in the dedicated-server tree; the event
+is in the 1.3.0.4 decompile and not in the 1.3.0.2 one). An item seeded from a
+handler for it still converts under its seed, since the preferred index is read
+when the queue reaches the prefab; the snapshot skips it as `None`, and it
+enters the catalogue at the `ExtraAuthoring` pass, with every ingredient
+resolved. Measured with a probe mod on a 1.3.1.3 dedicated server (2026-12-20),
+two items with the same recipe, one ingredient of which (`Torch`) nobody had
+seeded: both converted under their seeds, the one seeded in `EarlyInit` had
+`None` for that ingredient in the managed catalogue, and the one seeded from the
+handler had the complete recipe. In the server world's bank both recipes were
+complete. The client's startup runs the same code; it was not measured there.
 
 ### The recipe entry: `CraftingAuthoring.CraftableObject`
 
@@ -683,17 +734,20 @@ event — [above](#changing-a-vanilla-objects-baked-data).)
 | 4 | its `CraftingAuthoring.canCraftObjects` | its `CraftingAuthoring.canCraftObjects` |
 
 `ScriptableData.GetDataBlocks` lives in `ScriptableData.dll`, which an asmdef
-created before 1.3 may not reference — `ScriptableData.Addressables.dll`
-is a different assembly and does not resolve the type. Both columns are
-verified in game in single-player, the first by `caveling-divining-rod` on
-1.3.0.2. On a dedicated server only half of it is measured: Complete Tools
-edits nine stations' lists through the first column from its first `Update`, and
-on 1.3.0.6 its server log shows each edit made before the server world
-converted. Read from the code, that conversion bakes whatever the list holds
-when it runs (`Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:6`);
-that the server's baked list carried the entries is **unverified** in game, and a
-craft there cannot show it, because a craft does not consult the station's list
-([below](#a-craft-carries-the-objectid-the-server-checks-materials)).
+created before 1.3 may not reference — `ScriptableData.Addressables.dll` is a
+different assembly and does not resolve the type. Both columns are verified in
+game in single-player, the first by `caveling-divining-rod` on 1.3.0.2. On a
+dedicated server the first column is measured up to the baked list: Complete
+Tools edits nine stations' lists from its first `Update`, on 1.3.0.6 its server
+log shows each edit made before the server world converted, and the conversion
+bakes whatever the list holds when it runs
+(`Pug.ECS.Conversion:InventoryConverter:SetupCanCraftBuffer:6`). On 1.3.1.3
+(2026-12-20) a probe read the `CanCraftObjectsBuffer` of those nine stations'
+prefab entities in the server world. Complete Tools had written items to five of
+them in that session (Copper, Octarine, Galaxite, Solarite and the Relucite
+Smithing Table), and all five held them; the Iron Workbench held the rod that
+Caveling Divining Rod adds from its `Init`. A craft would not have shown that,
+because a craft does not consult the station's list ([below](#a-craft-carries-the-objectid-the-server-checks-materials)).
 
 **From the conversion pipeline above:** every conversion reads the authoring data
 afresh, rebuilding the blob on each pass — so a `canCraftObjects` list mutated
@@ -817,39 +871,36 @@ from 10733 to zero, and the added windows showed vanilla's `tools` title. Size
 the copy from the live recipe list rather than from your own count, since
 another mod may have appended entries too.
 
-**Observed, cause open: placeholder-only trailing ranges drew an empty window.**
-Complete Tools padded each station's own list with `None` entries up to a
-six-slot boundary and wrote its items after it; with its setting off, those
-items were themselves left `None`. On 1.3.0.6 the Wood, Tin, Iron and Scarlet
-workbenches then showed an empty fourth window — although the range check above
-returns false for a range holding nothing but `None`
-(`AnyAvailableRecipeInRange`,
-`Pug.Other:SimpleCraftingUIContainer:AnyAvailableRecipeInRange:6`). Not writing
-trailing placeholders past the last real item removed it. The windows were the
-extra ones Simple Crafting Pool Extender adds, and it is **not** the cause:
-besides cloning container entries it only repositions the category navigation (a
-postfix on `CraftingCategoryNavigationUI.LateUpdate`), and every entry, cloned
-or vanilla, goes through the same check at
-`Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:18`. So that range was not
-all `None` as the game saw it, or something other than this loop showed the
-window, and which is **unverified**. Two places where the check and the drawn
-window disagree are known from the code: a slot is drawn only if the window's
-`showEmptySlots` is set or `CraftingHandler.GetRecipeInfo` resolves it to a
-valid object (`Pug.Other:RecipesUI:ShowContainerUI:23`,
-`Pug.Other:CraftingHandler:GetRecipeInfo(int):1`), a different source from the
-raw buffer the check reads; and the check clamps a range to the buffer's length,
-not to the active category's end
+**Trap: `None` entries at the end of a category open an empty window when they
+stop short of a six-slot boundary and another category follows.** The check
+clamps a range to the buffer's length, not to the active category's end
 (`Pug.Other:SimpleCraftingUIContainer:AnyAvailableRecipeInRange:3`, against
-`Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:11`), so on a workbench with
-categories the last range of one category can pass on the next category's
-entries. Neither explains the Wood workbench, which has no categories. The
-one-variable test that would settle it: a diagnostic postfix on
-`SimpleCraftingUIContainer.ShowCraftingUI` that logs, for the affected station,
-the buffer's length, the category bounds, the `objectID` of every entry in the
-fourth range, and per window whether it is active and how many of its slots are
-— then the same station with the container left at vanilla's three windows,
-where a fourth range that passes the check logs `Not enough SimpleCraftingUIs`
-instead of drawing.
+`Pug.Other:SimpleCraftingUIContainer:ShowCraftingUI:11`). On a workbench with
+categories, an own list of 19 entries whose last one is `None` therefore has a
+fourth range made of that entry and the first five of the next category, and
+those are not `None`: the window opens. Its slots do stop at the category's end
+(`Pug.Other:RecipesUI:GetRecipesLength:7`), and one is drawn only if the
+window's `showEmptySlots` is set or `CraftingHandler.GetRecipeInfo` resolves it
+to a valid object (`Pug.Other:RecipesUI:ShowContainerUI:23`,
+`Pug.Other:CraftingHandler:GetRecipeInfo(int):1`), so the window stays empty. A
+range filled up to its six-slot boundary with `None` does not reach the next
+category and is skipped, and the last category in the buffer has no next one to
+reach into.
+
+Two mods here ran into it. The rod without a data block was most likely that
+19th entry at the Iron Workbench on 1.3.0.2 ([above](#adding-an-item-and-making-it-craftable)). Complete Tools, on 1.3.0.6,
+kept places for optional tools and left them as `None` while its option for them
+was off, which ended the own lists of the Tin, Iron and Scarlet workbenches in
+`None` entries (Iron's because the rod was switched off for that test); not
+writing placeholders past the last real item removed the empty window. The
+window itself was one of those Simple Crafting Pool Extender adds, but the check
+is vanilla's: without spare windows the same range logs `Not enough
+SimpleCraftingUIs` instead. (Until 2026-12-20 this paragraph listed the cause as
+open.) The Wood workbench, which has no categories, opens none in that state:
+measured on a 1.3.1.3 client (2026-12-20) with two `None` entries appended to
+its list and five windows available, the range they formed was skipped and three
+windows showed. From the code, its list does open one where it is shown as a
+category of a higher workbench, because Copper's follows it there.
 
 A fourth window needs more `SimpleCraftingUI` instances in the container. This
 workspace's `simple-crafting-pool-extender` adds them: a postfix on
@@ -923,9 +974,16 @@ from `[0, 1)`: the appended entry is never reached, whatever value it is given.
 CoreLib's `AddDrops` appends every added drop to both lists, skipping one
 already present, and computes no `accumulatedDropChance`. For an ordinary random
 drop the guaranteed copy is therefore inert and the random copy works; a drop
-meant to be guaranteed would, by the same reading, never be guaranteed — it
-arrives only through its random copy, at its weight's odds. This is source
-reading only and **unverified** in game.
+meant to be guaranteed is never guaranteed — it arrives only through its random
+copy, at its weight's odds. Measured with a probe mod on a 1.3.1.3 dedicated
+server (2026-12-20), 100,000 rolls per table, the drop added through CoreLib
+5.0.1 with `isGuaranteed` set: with weight 0, so that only the guaranteed copy
+could produce it, it never came up, neither in a table that has guaranteed
+entries (`SlimeBoss`) nor in one that has none (`LargeWoodenDestructible`); with
+the table's average weight it came up in 20.7 % of the rolls of `Bosslarva`,
+which is what the random copy alone predicts. A control entry with an
+`accumulatedDropChance` of 1, inserted at the *front* of the guaranteed list,
+came up every time; behind entries that already reach 1 it would not be reached.
 
 **A weight is not a percentage.** The `editorVisualDropChance` shown beside
 each entry in the asset is derived from the weight, the list's total weight
@@ -972,11 +1030,16 @@ declaring it an overload of the block at that address. What that does depends on
 whether such a block exists:
 
 - **One does.** `ScriptableData.Initialize` resolves the given address to the
-  runtime block (`ScriptableData:ScriptableData:Initialize:67-79`) and leaves the
-  original out of every runtime list
-  (`ScriptableData:ScriptableData:Initialize:23-29`): the call replaces it. Seen on
-  1.3.1.3 with a shipped asset (the mod Beating Dummy, log line `data block
-  TrainingDummy resolved to Dummy`); with a runtime block it is **unverified**.
+  runtime block (`ScriptableData:ScriptableData:Initialize:67-79`) and leaves
+  the original out of every runtime list
+  (`ScriptableData:ScriptableData:Initialize:23-29`): the call replaces it. Seen
+  on 1.3.1.3 with a shipped asset (the mod Beating Dummy, log line `data block
+  TrainingDummy resolved to Dummy`), and measured with runtime blocks by a probe
+  mod on a dedicated server (2026-12-20), one replacing another runtime block
+  and one the game's own map-marker icon `UserMarker1_Cross`: each address
+  resolved to the replacement, and the typed list held the replacement and not
+  the original. The icon replacement stood first in its list, with its own mod's
+  loader, not where `UserMarker1_Cross` had been.
 - **None does.** Up to 1.3.0 the block registered under its hashed address and
   worked like any other. **Since 1.3.1 it is left out of every runtime list,
   without a warning.** Only what a block without an overload resolves to goes
@@ -1008,10 +1071,13 @@ wants the blocks it ships as assets in a particular order gives them ascending
 addresses. Each mod's runtime blocks sit in a loader of that mod's own
 (`PugMod.Loader:RuntimeDataBlocks:AddMod:5`) and are sorted there in the same
 way: one created with the three-argument form follows the address it was given,
-one created with the two-argument form follows the hash above. Keeping the first
-hex digit of each at `0`–`7` sidesteps a question that is **unverified** here:
-whether the GUID's first 32-bit field compares signed or unsigned on the game's
-runtime, whose `System.Guid` the decompile does not contain.
+one created with the two-argument form follows the hash above. The comparison is
+unsigned, so a block whose address starts with `a` sorts after one that starts
+with `7`: `Guid.CompareTo` casts the first 32-bit field to `uint` in the
+`mscorlib.dll` that the 1.3.1.3 client and dedicated server both ship (decompiled
+for this question, it is not part of the checkout), and the game's own eight icon
+blocks, whose addresses start with `0e` to `f9`, stood in that order in the typed
+list on a dedicated server (2026-12-20).
 
 **Across loaders, the order is not fixed by the code.** The addressables
 loader, which holds the game's own blocks, registers from an
