@@ -25,6 +25,9 @@
 #   2  Unity returned non-zero (build failure or Unity crash)
 #   3  macOS install step failed
 #   4  The mod's DOTS codegen is missing from the build (see check_dots_codegen.py)
+#   5  The game would refuse the mod's code at load (see check_sandbox.py). Nothing
+#      was installed, and the build is moved to <MOD_NAME>.refused. When it cannot
+#      be checked the build goes on and says so.
 
 set -euo pipefail
 
@@ -49,6 +52,11 @@ fi
 
 # 2. Ensure install path exists.
 mkdir -p "$MOD_INSTALL_PATH"
+
+# A build the game would refuse is set aside under this name (below); one from an
+# earlier run says nothing about this one.
+REFUSED_BUILD="$MOD_INSTALL_PATH/$MOD_NAME.refused"
+rm -rf "${REFUSED_BUILD:?}"
 
 # 3. Refresh symlinks into the SDK clone. Idempotent; cheap; self-heals
 # after worktree switches or repo moves where existing symlinks would dangle.
@@ -89,6 +97,22 @@ if "$UNITY_BIN" \
             "$MOD_INSTALL_PATH/$MOD_NAME"; then
         exit 4
     fi
+    # Nor does Unity know that the game verifies a mod's code at load and drops the
+    # whole mod over one denied reference. 1 is that refusal; any other code means
+    # that the check could not be made, and a build is not worth losing over it.
+    # A refused build is moved aside, or an install-macos.sh run by hand would pick
+    # it up from here and know nothing of the verdict -- and its manifest renamed,
+    # because the game's side-loader takes any folder that has one.
+    sandbox_rc=0
+    python3 "$UTILS_DIR/check_sandbox.py" \
+        "$MOD_INSTALL_PATH/$MOD_NAME" \
+        "$SDK_PATH/Library/ScriptAssemblies" || sandbox_rc=$?
+    if [ "$sandbox_rc" = 1 ]; then
+        mv "$MOD_INSTALL_PATH/$MOD_NAME" "$REFUSED_BUILD"
+        mv "$REFUSED_BUILD/ModManifest.json" "$REFUSED_BUILD/ModManifest.json.refused"
+        echo "  The refused build is in $REFUSED_BUILD; nothing was installed." >&2
+        exit 5
+    fi
     echo "✓ Build complete."
     # Tell the SDK window about this build. Its Steam Workshop tab finds the folder
     # it uploads only through ModPaths.asset, which otherwise just CreateMod.cs
@@ -116,4 +140,9 @@ if [ "$(uname -s)" = "Darwin" ] && [ -z "${SKIP_MACOS_INSTALL:-}" ]; then
     fi
 else
     echo "  Restart Core Keeper to load."
+fi
+
+# Last, because the install's own report would push it out of sight.
+if [ "$sandbox_rc" != 0 ]; then
+    echo "! NOT CHECKED whether the game would load this mod's code (the reason is above)."
 fi

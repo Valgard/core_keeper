@@ -69,12 +69,18 @@ changelog; use a real release for anything that changes what the mod does.
   client running a fourth that crashed Unity (`pipes.cpp … Fatal assert`).
   `--profile-only` escaped it because it does not build, so its calls finished
   before the tick. `CLIPublishHelper` now removes the queued call first thing,
-  in `Run`, which both entry points (`Publish` and `PublishSteamOnly`) go
+  in `Run`, which both entry points (`PublishVerified` and `PublishSteamOnlyVerified`) go
   through; the same run then went through.
 - **A build without its DOTS codegen is refused before the upload.** A publish
   builds in its own Unity session, so `upload.sh` touches the mod's sources
   first and `CLIPublishHelper` checks the build for its `*.g.cs` before the
   first mod.io call — see [the build environment](build-environment.md#a-mod-with-dots-systems-must-recompile-on-every-build).
+- **A build the game would refuse is not uploaded.** `CLIPublishHelper` has the
+  installed game judge it before the first mod.io call, and stops as well when that
+  cannot be done — see [the build environment](build-environment.md#a-build-is-checked-against-the-games-sandbox).
+  Both entry points carry the check in their names (`PublishVerified`), because of
+  the stale editor assembly in the gotcha below: an old compiled copy of the helper
+  would publish without the check and say nothing, and has no method of that name.
 - **An identical build uploads without creating a modfile.** Publishing a build
   byte-identical to the live modfile reports `Uploaded` and leaves the file list
   unchanged. So a repeat publish of an unchanged version does not duplicate the
@@ -188,9 +194,9 @@ publishes to Steam alone. `upload.sh` refuses to run with both set.
 
 **`--steam-only` builds what it publishes.** It runs the publish build of the
 checkout named on the command line (default: the current directory) —
-`CLIPublishHelper.PublishSteamOnly`: the same build step, then a read of what
+`CLIPublishHelper.PublishSteamOnlyVerified`: the same build step, then a read of what
 mod.io holds, and no mod.io write of any kind — and uploads exactly that folder.
-That is an entry point of its own rather than a mode of `Publish`, because of
+That is an entry point of its own rather than a mode of the other one, because of
 the stale editor assembly in the gotcha below: a copy compiled before it existed
 lacks the method, so the run fails closed with nothing sent instead of falling
 through to a mod.io release. It never publishes from `MOD_INSTALL_PATH`, and
@@ -241,7 +247,8 @@ its size and no `.DS_Store` — opening the unpacked folder in Finder adds one �
 and it does not lie inside `MOD_INSTALL_PATH`, which is never a source, whatever
 its size. A mod not on mod.io has no override. The DOTS codegen
 check is skipped on this path, and the run says why: it reads the assembly
-compiled from the checkout, which says nothing about a downloaded folder. Any
+compiled from the checkout, which says nothing about a downloaded folder. Whether
+the game would load it is checked here too, by `upload.sh` itself. Any
 other run ignores an inherited `CK_STEAM_CONTENT`, and says so; its Steam stage
 uses only the folder the run built.
 

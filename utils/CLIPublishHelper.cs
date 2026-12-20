@@ -2,7 +2,7 @@
 // core_keeper/utils/CLIPublishHelper.cs — shared by every mod via a link.sh
 // symlink into <Mod>/Editor/. Mod identity from MOD_NAME (set in the mod's
 // .envrc). Publish builds the mod and drives the mod.io plugin to create/update
-// the profile and upload a modfile; PublishSteamOnly builds and reads mod.io
+// the profile and upload a modfile; PublishSteamOnlyVerified builds and reads mod.io
 // without writing to it. mod.io calls are async, so upload.sh omits -quit and
 // this class calls EditorApplication.Exit on every path.
 using System;
@@ -40,19 +40,23 @@ namespace CoreKeeperModUtils
         /// <summary>
         /// upload.sh's entry point for a mod.io release, and for --profile-only and
         /// --changelog-only. A Steam-only run has an entry point of its own,
-        /// <see cref="PublishSteamOnly"/>.
+        /// <see cref="PublishSteamOnlyVerified"/>.
         /// </summary>
-        public static void Publish()
+        public static void PublishVerified()
         {
+            // Both entry points were renamed when the sandbox check came in, for the reason
+            // PublishSteamOnlyVerified gives: an old compiled copy of this class would publish
+            // without the check and say nothing. Looked up by the new name, it has no such
+            // method, and nothing is sent. A change of that kind needs a new name again.
             // Steam-only used to be a mode of this method, picked by PUBLISH_STEAM_ONLY.
-            // It is a method of its own now (PublishSteamOnly says why), so the variable
+            // It is a method of its own now (PublishSteamOnlyVerified says why), so the variable
             // arriving here means a caller that still expects the old switch — and falling
             // through would turn that caller's Steam-only run into a mod.io release.
             if (Environment.GetEnvironmentVariable("PUBLISH_STEAM_ONLY") == "1")
             {
                 Fail(
-                    "PUBLISH_STEAM_ONLY=1 reached Publish, the mod.io release entry point. A Steam-only run calls "
-                        + "CoreKeeperModUtils.CLIPublishHelper.PublishSteamOnly; refusing rather than releasing to mod.io."
+                    "PUBLISH_STEAM_ONLY=1 reached PublishVerified, the mod.io release entry point. A Steam-only run calls "
+                        + "CoreKeeperModUtils.CLIPublishHelper.PublishSteamOnlyVerified; refusing rather than releasing to mod.io."
                 );
                 return;
             }
@@ -64,13 +68,13 @@ namespace CoreKeeperModUtils
         /// with CK_STEAM_OVERRIDE, no build), then a read of what mod.io holds into
         /// CK_MODIO_REF_OUT — and no mod.io write of any kind.
         /// </summary>
-        public static void PublishSteamOnly()
+        public static void PublishSteamOnlyVerified()
         {
-            // An entry point rather than a mode of Publish, because of the stale editor
+            // An entry point rather than a mode of PublishVerified, because of the stale editor
             // assembly (docs/publishing.md, "Known build gotcha"): this class compiles into
             // every linked mod's Editor assembly, -executeMethod runs whichever copy sorts
             // first, and the other mods' copies stay compiled from whatever helper they last
-            // saw until each mod is re-linked. Were Steam-only a mode of Publish chosen by a
+            // saw until each mod is re-linked. Were Steam-only a mode of PublishVerified chosen by a
             // variable, a copy from before that mode would not read the variable and go
             // straight to BuildInto → OnBuilt: a full mod.io release, from the one run
             // documented to write nothing to mod.io — and on the override path a release of
@@ -115,7 +119,7 @@ namespace CoreKeeperModUtils
                 }
                 // upload.sh refuses this combination too, but the two mod.io modes are
                 // checked before the Steam-only one below, so an inherited
-                // PUBLISH_PROFILE_ONLY would otherwise turn a PublishSteamOnly run, which
+                // PUBLISH_PROFILE_ONLY would otherwise turn a PublishSteamOnlyVerified run, which
                 // promises to write nothing to mod.io, into one that edits the profile
                 // and its tags.
                 if (steamOnly && (_profileOnly || _changelogOnly))
@@ -240,7 +244,7 @@ namespace CoreKeeperModUtils
         /// <summary>
         /// The publish build, shared by the normal publish and --steam-only so that both
         /// ship a folder made the same way. Calls <paramref name="onBuilt"/> once the build
-        /// has passed the DOTS codegen check; any failure ends the run through Fail.
+        /// has passed the DOTS codegen and the sandbox check; any failure ends the run through Fail.
         /// </summary>
         private static void BuildInto(ModBuilderSettings settings, Action onBuilt)
         {
@@ -290,6 +294,15 @@ namespace CoreKeeperModUtils
                         Debug.LogWarning($"[CLIPublishHelper] {codegen}");
                     else
                         Debug.Log($"[CLIPublishHelper] {codegen}");
+                    if (!SandboxCheck.Run(_buildDir, Path.GetDirectoryName(assembly), out var sandbox, out var uncheckedBuild))
+                    {
+                        Fail(sandbox);
+                        return;
+                    }
+                    if (uncheckedBuild)
+                        Debug.LogWarning($"[CLIPublishHelper] {sandbox}");
+                    else
+                        Debug.Log($"[CLIPublishHelper] {sandbox}");
                     onBuilt();
                 },
                 installInSubDirectory: false
@@ -1748,6 +1761,67 @@ namespace CoreKeeperModUtils
                 $"{Path.GetFileName(assemblyPath)} contains DOTS codegen, but the build ships no Scripts/Generated/*.g.cs. "
                 + "Unity did not recompile the mod this session, so the game would throw 'This method should have been "
                 + "replaced by codegen'. Nothing was uploaded. Touch one of the mod's .cs files and publish again.";
+            return false;
+        }
+    }
+
+    // Whether the game would refuse the build's code at load, which Unity cannot
+    // tell: utils/check_sandbox.py, whose docstring has the reasons. Run as a
+    // process rather than written out a second time, because the check is the
+    // game's own assembly under a .NET runtime of its own.
+    //
+    // A build goes on when the check cannot be made; a publish stops, because a
+    // release cannot be taken back and would be down for everyone who updates.
+    // CK_PUBLISH_UNCHECKED=1 is for a release that must go out regardless.
+    internal static class SandboxCheck
+    {
+        private const int CouldNotCheck = 3; // check_sandbox.py's exit code, pinned by its tests
+
+        // `uncheckedBuild` tells the caller to log the message as a warning: the publish
+        // goes on, but only because the environment says so.
+        public static bool Run(string contentDir, string compiledMods, out string message, out bool uncheckedBuild)
+        {
+            uncheckedBuild = false;
+            var utils = Environment.GetEnvironmentVariable("CK_UTILS_DIR");
+            if (string.IsNullOrEmpty(utils))
+            {
+                message = "CK_UTILS_DIR is not set, so check_sandbox.py cannot be found. Publish through utils/upload.sh.";
+                return false;
+            }
+            int code;
+            try
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("python3")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                foreach (var argument in new[] { Path.Combine(utils, "check_sandbox.py"), contentDir, compiledMods })
+                    start.ArgumentList.Add(argument);
+                using var process = System.Diagnostics.Process.Start(start);
+                var errors = process.StandardError.ReadToEndAsync(); // beside the other pipe, or a full one would block both
+                message = process.StandardOutput.ReadToEnd();
+                message = (message + errors.Result).Trim();
+                process.WaitForExit();
+                code = process.ExitCode;
+            }
+            catch (Exception e)
+            {
+                message = $"NOT CHECKED whether the game would refuse this mod's code: {e.Message}";
+                code = CouldNotCheck;
+            }
+            if (code == 0)
+                return true;
+            if (code == CouldNotCheck && Environment.GetEnvironmentVariable("CK_PUBLISH_UNCHECKED") == "1")
+            {
+                uncheckedBuild = true;
+                message += "\nPublishing all the same: CK_PUBLISH_UNCHECKED=1.";
+                return true;
+            }
+            message += "\nNothing was uploaded.";
+            if (code == CouldNotCheck)
+                message += " CK_PUBLISH_UNCHECKED=1 publishes without this check.";
             return false;
         }
     }

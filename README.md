@@ -81,10 +81,11 @@ the mod's own `.envrc`: `source ../../../.envrc && source .envrc`. A missing
 `LOC_TABLE` has already shipped a build whose localisation table came out
 empty.
 
-`build.sh` refreshes the SDK symlinks (`link.sh`), runs a Unity batchmode
-build via `-executeMethod` (`<MOD_NAME>.Editor.CLIBuildHelper.Build`), then on
-macOS auto-runs `install-macos.sh` to place the fresh build into the
-fake-ID locations so the loader picks it up on next launch. Each script
+`build.sh` refreshes the SDK symlinks (`link.sh`), runs a Unity batchmode build
+via `-executeMethod` (`<MOD_NAME>.Editor.CLIBuildHelper.Build`), asks the
+installed game's own verifier whether it would load the result ([details](docs/build-environment.md#a-build-is-checked-against-the-games-sandbox); needs a
+.NET SDK), then on macOS auto-runs `install-macos.sh` to place the fresh build
+into the fake-ID locations so the loader picks it up on next launch. Each script
 resolves the mod repo from its first argument, defaulting to `$PWD`.
 
 Relative paths are fine — as that argument and as `.envrc` values alike.
@@ -101,7 +102,7 @@ target is read relative to the link and must therefore be absolute.
 
 To publish a mod to mod.io, `source` its `.envrc` and run `../utils/upload.sh`
 from the mod repo root. The script refreshes the SDK symlinks and runs a Unity
-batchmode build via `<MOD_NAME>.Editor.CLIPublishHelper.Publish`, which builds
+batchmode build via `<MOD_NAME>.Editor.CLIPublishHelper.PublishVerified`, which builds
 the mod and drives the mod.io plugin to create/update the mod profile and upload
 a new modfile. `upload.sh --dry-run` builds and validates without any writing
 mod.io call.
@@ -269,7 +270,7 @@ The CLI editor helpers (`CLIBuildHelper`, `CLIPublishHelper`) and the
 `CoreKeeperModUtils`) and are symlinked into a mod's `unity/<Mod>/Editor/` by
 `link.sh`. They are the **unconditional** build/publish path for every mod:
 `build.sh` / `upload.sh` always invoke `-executeMethod
-CoreKeeperModUtils.CLIBuildHelper.Build` / `...CLIPublishHelper.Publish`.
+CoreKeeperModUtils.CLIBuildHelper.Build` / `...CLIPublishHelper.PublishVerified`.
 
 **Every mod uses the shared helpers.** ItemChecklist was the pilot;
 `faster-talents` and `disable-durability` were migrated; `caveling-divining-rod`

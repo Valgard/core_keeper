@@ -2,7 +2,7 @@
 # utils/upload.sh — Publish a Core Keeper mod to mod.io and the Steam Workshop.
 #
 # Shared by every Core Keeper mod under this directory. Refreshes the SDK
-# symlinks, then runs CoreKeeperModUtils.CLIPublishHelper.Publish (the shared
+# symlinks, then runs CoreKeeperModUtils.CLIPublishHelper.PublishVerified (the shared
 # helper, identified by MOD_NAME), which builds the mod and uploads it through
 # the mod.io plugin. Steam Workshop publishing (utils/steam_bundle.py +
 # utils/ck-workshop) runs afterward, against that same build output.
@@ -65,7 +65,7 @@
 # treated as fatal.
 #
 # --steam-only builds what it publishes: the checkout named on the command line
-# (default: $PWD), in this run, through CLIPublishHelper.PublishSteamOnly — the
+# (default: $PWD), in this run, through CLIPublishHelper.PublishSteamOnlyVerified — the
 # same publish build, then a read of what mod.io holds, and no mod.io write of
 # any kind. It never publishes from MOD_INSTALL_PATH, and reads that variable
 # only to refuse an override inside it. That folder holds whatever build.sh made
@@ -202,7 +202,7 @@ fi
 # skip the Steam-only build, and only the override announced below sets it —
 # inherited, it would change what a run does without a word. PUBLISH_STEAM_ONLY
 # is no longer set by anything: Steam-only is an entry point of its own now
-# (PublishSteamOnly, below), and CLIPublishHelper.Publish refuses the variable
+# (PublishSteamOnlyVerified, below), and CLIPublishHelper.PublishVerified refuses the variable
 # so that an old caller cannot turn into a mod.io release. A leftover in the
 # shell would only make a normal publish fail on that refusal.
 unset CK_STEAM_OVERRIDE PUBLISH_STEAM_ONLY CK_STEAM_ONLY
@@ -442,7 +442,7 @@ print(' '.join(json.load(open(sys.argv[1]))['versions']))
             -batchmode \
             -nographics \
             -projectPath "$SDK_PATH" \
-            -executeMethod CoreKeeperModUtils.CLIPublishHelper.Publish \
+            -executeMethod CoreKeeperModUtils.CLIPublishHelper.PublishVerified \
             -logFile -; then
         echo "✓ Publish complete."
         # A release is the moment the Discord thread goes stale, so hand the post
@@ -513,7 +513,7 @@ else
         echo "Building $MOD_NAME for the Steam Workshop, then reading what mod.io holds for it..."
     fi
 
-    # PublishSteamOnly: the publish build (BuildInto, shared with the normal
+    # PublishSteamOnlyVerified: the publish build (BuildInto, shared with the normal
     # path), then the mod.io reference into CK_MODIO_REF_OUT. A mod.io read
     # that fails does not fail this run — it lands in the reference, where
     # steam_guard.py refuses on it and can say why. As in the publish above: no
@@ -523,13 +523,13 @@ else
     # stale editor assembly (docs/publishing.md, "Known build gotcha"):
     # -executeMethod runs whichever mod's compiled copy of the helper sorts
     # first, and a copy from before the Steam-only mode would read no variable
-    # and do a full mod.io release. A copy without PublishSteamOnly cannot run
+    # and do a full mod.io release. A copy without this method cannot run
     # this at all, so a stale one fails closed — nothing sent — instead.
     if timeout 600 "$UNITY_BIN" \
             -batchmode \
             -nographics \
             -projectPath "$SDK_PATH" \
-            -executeMethod CoreKeeperModUtils.CLIPublishHelper.PublishSteamOnly \
+            -executeMethod CoreKeeperModUtils.CLIPublishHelper.PublishSteamOnlyVerified \
             -logFile -; then
         echo "✓ Steam-only Unity run complete."
     else
@@ -603,6 +603,18 @@ else
         # mod.io serves for this version, which the size check below holds it
         # to.
         echo "  DOTS codegen check skipped: the override is a mod.io modfile; the compiled assembly belongs to the checkout, not to it."
+        # Whether the game would load it can be asked of any built folder, and a
+        # publish asks it of its own inside Unity (SandboxCheck), with the same
+        # answers: only 3, "could not check", can be overruled.
+        sandbox_rc=0
+        python3 "$UTILS_DIR/check_sandbox.py" "$CK_STEAM_CONTENT" "$SDK_PATH/Library/ScriptAssemblies" || sandbox_rc=$?
+        if [ "$sandbox_rc" = 3 ] && [ "${CK_PUBLISH_UNCHECKED:-}" = 1 ]; then
+            echo "  Publishing all the same: CK_PUBLISH_UNCHECKED=1." >&2
+        elif [ "$sandbox_rc" != 0 ]; then
+            echo "ERROR: refused before the upload (see above) — nothing was sent to Steam." >&2
+            [ "$sandbox_rc" = 3 ] && echo "       CK_PUBLISH_UNCHECKED=1 publishes without this check." >&2
+            exit 1
+        fi
     else
         # A Unity run that exits 0 has always reported its folder, so this is a
         # helper that broke, not a state to publish around. Exit 1, not 2-6:

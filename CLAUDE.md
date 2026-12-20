@@ -213,7 +213,9 @@ its own — so code that passed on 1.3.0.6 can fail on 1.3.1.3 unchanged. The
 complete list is data, not folklore:
 `Resources/Assets/Resources/RoslynCSharpSettings.asset` in the decompile; how
 the verifier actually applies it, and what changed, is `docs/ck/sandbox.md`. A
-violation fails the compile (`mod load error: CompileFailed`). None of it
+violation fails the compile (`mod load error: CompileFailed`). Unity does not
+notice, so `utils/build.sh` and a publish ask the installed game's own verifier
+(`utils/check_sandbox.py`; exit 5, or a stopped publish). None of it
 applies to a mod that runs with `skipSafetyChecks: true` — and the manifest
 decides that only for a side-loaded mod: the mod.io and Steam Workshop loaders
 reset the flag unless the listing carries the `Script (Elevated Access)` tag.
@@ -362,7 +364,7 @@ would not have prevented any of this.
   build/publish takes the SDK project lock (`UnityLockfile`). If a build aborts
   on a held lock, another session's `build.sh`/`upload.sh` is running — **wait
   for the lock to release (poll), do NOT kill it.** A killed mid-flight
-  `CLIPublishHelper.Publish` can leave the mod.io profile/modfile partially
+  `CLIPublishHelper.PublishVerified` can leave the mod.io profile/modfile partially
   uploaded; the `timeout 600` wrapper already bounds a genuinely hung run.
 
 ## New mods — keep `utils/new_mod.py` in step

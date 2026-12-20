@@ -38,6 +38,11 @@ export SDK_PATH="/path/to/core_keeper/CoreKeeperModSDK"
 # export CK_BOTTLE_PATH="$HOME/Library/Application Support/CrossOver/Bottles/Core Keeper"
 # export CK_WINE_USER="crossover"
 
+# The game's install folder, the one that holds CoreKeeper_Data. Only needed
+# where Core Keeper is not in the bottle above: utils/check_sandbox.py asks the
+# installed game whether it would load a mod that was just built.
+# export CK_GAME_DIR="/path/to/steamapps/common/Core Keeper"
+
 # macOS only — dedicated server (utils/server.sh). All optional; the defaults
 # shown are what the script uses when unset. CK_SERVER_DIR defaults to the
 # server install inside CK_BOTTLE_PATH. These are defaults: `server.sh start`

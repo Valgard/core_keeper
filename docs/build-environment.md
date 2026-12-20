@@ -125,6 +125,50 @@ recompiling would pass — which cannot happen through an edit, because the edit
 itself triggers the recompile. When the check fires, touch a source file by hand
 and build again.
 
+## A build is checked against the game's sandbox
+
+Core Keeper verifies a script mod's code when it loads it, and one denied
+reference costs the whole mod ([the handbook](ck/sandbox.md)). Unity knows nothing of that, so a
+build could succeed with code no game would load; on 2026-12-20 a
+`typeof(T).Name` in a log line did exactly that.
+
+`utils/check_sandbox.py` closes the gap by asking the game. It compiles the
+sources the built mod ships with the game's compiler settings, against the game's
+own assemblies, and calls both passes of the game's check on the result, in the
+installed game's own code (through `utils/sandbox-verify.cs`). The deny lists and
+the settings come out of the game's `resources.assets`, so a game update that
+changes them is in force with the next build. The little that is written down here
+— the order of the settings' fields, the default C# version of the game's compiler
+— is held against the game at every run, and the game also has to refuse its own
+mod loader each time: a check that has stopped checking is reported, not believed.
+It needs a .NET SDK of version 10 or later and takes a second or two.
+
+Unity's own assembly would be nearer at hand and is the wrong thing to judge. It
+is compiled with optimisation, which drops a denied type that only an unread local
+carries, and with `UNITY_EDITOR` and `DEBUG` defined, whose code the game never
+sees: the first lets code through that the game refuses, the second the reverse.
+
+| | `build.sh` | a publish, `--steam-only` included |
+|---|---|---|
+| the game accepts the code | goes on | goes on |
+| the game would refuse it | exits **5** before anything is installed, and moves the build to `<Mod>.refused` | stops before the first upload |
+| the check cannot be made | goes on, says why, and ends with a line that starts `! NOT CHECKED` | stops; `CK_PUBLISH_UNCHECKED=1` publishes without it |
+
+The check cannot be made where there is no game, no `dotnet`, where a game
+update moved something it relies on, where the shipped code does not compile
+this way or the manifest lacks `accessesExtraAssemblies`, or when the script
+itself fails. A publish treats that as a refusal because a release cannot be
+taken back. The game is looked for in the CrossOver bottle that `CK_BOTTLE_PATH`
+or `CK_BOTTLE_NAME` names; `CK_GAME_DIR` names an install folder outright.
+
+A pass is strong evidence, and the log of a real start is proof. Every compiled
+mod is at hand here, so a dependency missing from the `.asset` is not noticed. The
+game also rewrites some sources first, putting the bodies from the shipped `*.g.cs`
+in place of the originals; both are judged here, so nothing denied can hide in that
+step. And a mod whose manifest sets `skipSafetyChecks` is not checked, because the
+flag is there for code the check would refuse; on mod.io and Steam the game ignores
+it unless the listing carries the elevated-access tag.
+
 ## A mod build reproduces byte for byte
 
 `upload.sh --steam-only` compares the size of the build it just made with the
