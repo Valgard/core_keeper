@@ -6459,6 +6459,9 @@
       "{",
       "return text2;"
     ],
+    "RoslynCSharp:ScriptDomain:FindDeniedMemberReference:8": [
+      "using (ModuleDefinition moduleDefinition = ((scriptAssembly.AssemblyImage != null) ? ModuleDefinition.ReadModule(new MemoryStream(scriptAssembly.AssemblyImage)) : ModuleDefinition.ReadModule(scriptAssembly.AssemblyPath)))"
+    ],
     "RoslynCSharp:ScriptDomain:RegisterAssemblyImpl:15": [
       "RoslynCSharp.LogError(securityResult.GetAllText(reportAllOccurences: true));"
     ],

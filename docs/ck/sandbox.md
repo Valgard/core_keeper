@@ -107,7 +107,39 @@ the in-game Roslyn compile succeeds too, and the verification after it is what
 rejects the assembly. The probe behind this chapter's measurements, full of
 denied references, built cleanly.
 
-**Smoke-test it by launching the game to the main menu** and grepping
+**The game's verifier can be asked without starting the game.** Both passes are
+ordinary managed code in the game's `Managed` folder and run under a current
+.NET. The first is `Trivial.CodeSecurity.dll`: construct a `CodeSecurityEngine`
+over the mod's DLL and hand its `SecurityCheckAssembly` a
+`CodeSecurityRestrictions` filled with the deny lists. 1.3.1.3's member pass is a
+private method in `RoslynCSharp.dll`, which reflection reaches; of the
+`ScriptAssembly` it takes it reads only the image, where there is one
+(`RoslynCSharp:ScriptDomain:FindDeniedMemberReference:8`). The lists need no
+extracted project: they lie in `resources.assets` as a plain serialized object,
+found by its name `RoslynCSharpSettings` and read in field order.
+
+**Which DLL it judges matters.** The one the Editor build leaves in
+`Library/ScriptAssemblies/` is optimised, and the game compiles without
+optimisation (`allowOptimizeCode: 0` in the same settings). An optimised compile
+drops a variable that nobody reads, and its type with it, so `catch
+(System.IO.IOException e)` with an unread `e` is accepted in the first and
+refused in the second. The Editor also defines `UNITY_EDITOR` and `DEBUG`, the
+game nothing. So compile the sources the mod ships yourself: no optimisation, no
+symbols, C# 11 — the default of the Roslyn 4.6 the game ships, where a newer
+compiler's default finds calls ambiguous that the game does not — against the
+game's `Managed` folder and the mods it depends on.
+
+**Measured** 2026-12-20 on 1.3.1.3-35bc, both passes called this way on code
+compiled this way: `typeof(T).Name` is refused and `typeof(T).FullName`
+accepted, `Application.Quit()` is refused by the member pass alone, the unread
+`e` above is refused, and every mod of this workspace, each of which the game
+loads, is accepted. `utils/build.sh` and a publish do it here
+(`utils/check_sandbox.py`). The game also rewrites some sources first, putting
+the bodies from the shipped `*.g.cs` in place of the originals; this leaves that
+out and judges both. For this one gate a pass is strong evidence, and the log of
+a real start is proof.
+
+**Smoke-test the mod by launching the game to the main menu** and grepping
 `Player.log` for `Successfully compiled <name>` versus `failed code security
 verification`. Not for `passed code security verification`: on 1.3.1.3 an
 assembly the member pass refuses logs that line too, one line before its
@@ -179,9 +211,10 @@ on 1.3.0.6-6e73, a probe referencing `Application.Quit()` was not reported.
 member references and refuses the assembly at the first whose
 `Namespace.Type.Member` — an accessor counted under its property's name,
 compared without regard to case — is on the list
-(`RoslynCSharp:ScriptDomain:FindDeniedMemberReference:12-16`). By the code,
-`Application.Quit()` therefore fails on 1.3.1.3; that is not measured. The match
-is on the declaring type's name, so `ex.GetType()`, which is
+(`RoslynCSharp:ScriptDomain:FindDeniedMemberReference:12-16`).
+`Application.Quit()` therefore fails on 1.3.1.3: **measured** 2026-12-20 by
+calling the game's own member pass outside the game ([above](#an-editor-build-succeeding-is-not-evidence)), not in a real
+start. The match is on the declaring type's name, so `ex.GetType()`, which is
 `System.Object.GetType`, is untouched by the `System.Type.GetType` entry. An
 attribute's constructor is among the module's member references as well, but no
 entry on the list is a constructor. `Type.InvokeMember` fails on either build —
