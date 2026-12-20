@@ -126,6 +126,8 @@ symptom, not the topic.
 | Your Discord announcement is no longer in the channel list | [Announcing a mod in the community Discord](announcing-in-discord.md) — inactivity archives a thread, it does not delete it |
 | Mod fails to compile (`CompileFailed`) | [The load-time sandbox](sandbox.md), then [Troubleshooting](troubleshooting.md) |
 | Scripts are not compiled at all, and the log says nothing | [Troubleshooting](troubleshooting.md) — the mod.io `Access Type` tag |
+| No mod starts — menus, hotkeys and settings missing, though some patches still work — and the log shows `ArgumentOutOfRangeException` with `PugMod.Loader.Reset` in its trace | [Mod anatomy](mod-anatomy.md#trap-one-mods-unreadable-bundle-keeps-every-mod-from-starting) — one mod's bundle failed to load and ended the whole load pass |
+| Your mod loads but has no assets, and the log ignores its *Windows* bundle as `wrong platform` | [Mod anatomy](mod-anatomy.md#name-versus-displayname) — an underscore in `metadata.name` |
 | An unrelated, previously working mod stopped patching | [Troubleshooting](troubleshooting.md) — the CompileFailed cascade |
 | Game closes at the loading screen | [Troubleshooting](troubleshooting.md) — Steam Cloud conflict, not your mod |
 | You changed a string, the game still shows the old one | [Localisation](localisation.md) — first-write-wins |

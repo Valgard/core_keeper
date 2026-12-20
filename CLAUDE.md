@@ -140,7 +140,11 @@ field of its own, filled from the SDK window, and the build ships it. So edit
 manifest fields directly in the `.asset` YAML's `metadata:` block:
 - The SDK mod-settings Editor UI is unreliable for `displayName` (cannot be set
   through the GUI) and `requiredOn` (choosing "Client and Server" writes `-1`
-  / "Everything"). Set both directly in the `.asset` YAML.
+  / "Everything"). Set both directly in the `.asset` YAML. The SDK window's
+  "Require for multiplayer" toggle is worse for `requiredOn`: it knows only `3`
+  and `0`, and from the code, switching the window from a mod with `3` to one
+  with `1` saves the second as `0` without a click. After using that window,
+  check `git diff` on the `.asset`.
 - **`requiredOn` is a `[Flags]` enum — pick it per mod, do NOT default to `3`.**
   `ModExistsOn { None = 0, Client = 1, Server = 2, ClientAndServer = 3 }`
   (`PugMod.SDK`). The checks are **crossed**, which is the counter-intuitive part:

@@ -87,6 +87,11 @@
     "0Harmony:PatchClassProcessor:ReportException:32": [
       "throw new HarmonyException(\"Patching exception in method \" + original.FullDescription(), exception);"
     ],
+    "0Harmony:PatchClassProcessor:RunMethod(Exception):12-14": [
+      "if (value.ReturnType == typeof(Exception))",
+      "{",
+      "exception = obj as Exception;"
+    ],
     "0Harmony:PatchInfoSerialization:PriorityComparer:10": [
       "return index.CompareTo(value2);"
     ],
@@ -353,6 +358,27 @@
     ],
     "DedicatedServer/Pug.Other:SceneHandler:Awake:45": [
       "Manager.ecs.StartEcs(startClient: false, 0, frameWorkloadTimer, null);"
+    ],
+    "DedicatedServer/Pug.Other:ServerManager:1-19": [
+      "public class ServerManager : Manager",
+      "{",
+      "protected override void AddSpecializedManagers()",
+      "{",
+      "_allManagers.Add(_platformManager);",
+      "_allManagers.Add(_filesystemManager);",
+      "_allManagers.Add(_prefsManager);",
+      "_allManagers.Add(_saveManager);",
+      "_allManagers.Add(_updateManager);",
+      "_allManagers.Add(_memoryManager);",
+      "_allManagers.Add(_physicsManager);",
+      "_allManagers.Add(_loadManager);",
+      "_allManagers.Add(_modManager);",
+      "_allManagers.Add(_worldGenManager);",
+      "_allManagers.Add(_networkingManager);",
+      "_allManagers.Add(_ecsManager);",
+      "_allManagers.Add(_traceManager);",
+      "}",
+      ""
     ],
     "DedicatedServer/Pug.Other:ServerSystem:OnUpdate:47": [
       "UnityEngine.Debug.Log($\"[userid:{connectionId}] rejected player command {component.command}\");"
@@ -1127,6 +1153,21 @@
     "Pug.Other:ECSManager:InitWorld:1": [
       "private void InitWorld(World world)"
     ],
+    "Pug.Other:ECSManager:InitWorlds:1-13": [
+      "private void InitWorlds(int worldId)",
+      "{",
+      "UnityEngine.Debug.Log(\"ECSManager: initializing worlds.\");",
+      "if (ServerWorld != null)",
+      "{",
+      "InitWorld(ServerWorld);",
+      "Manager.mod.Server.WorldCreated();",
+      "}",
+      "if (ClientWorld != null)",
+      "{",
+      "InitWorld(ClientWorld);",
+      "Manager.mod.Client.WorldCreated();",
+      "}"
+    ],
     "Pug.Other:ECSManager:InitWorlds:12": [
       "Manager.mod.Client.WorldCreated();"
     ],
@@ -1479,6 +1520,9 @@
     "Pug.Other:InventoryHandler:CraftItem:12": [
       "craftActionData = Create.Craft(objectID, amount, additionalFreeAmount, playerController.entity, craftingEntity)"
     ],
+    "Pug.Other:InventoryHandler:TryGetExtraInventoryData(int, \u2026):3": [
+      "World clientWorld = Manager.ecs.ClientWorld;"
+    ],
     "Pug.Other:InventorySlotUI:IncreaseCookingSkillAndSpawnExtraFoodIfWeShould:28-29": [
       "float num = (float)EntityUtility.GetConditionEffectValue(ConditionEffect.ChanceToGainExtraCookedFood, player.entity, player.world) / 1000f;",
       "float num2 = (float)EntityUtility.GetConditionValue(ConditionID.ChanceForExtraCookedFoodToBeRare, player.entity, player.world) / 100f;"
@@ -1671,6 +1715,9 @@
     ],
     "Pug.Other:Manager:InitializeGlobalManager:81": [
       "globalObjectsResource.SetActive(value: false);"
+    ],
+    "Pug.Other:Manager:InitializeGlobalManager:85": [
+      "foreach (float item2 in _instance.InitializeManagers())"
     ],
     "Pug.Other:Manager:InitializeManagers:107": [
       "flag3 = allManager2.Init();"
@@ -2113,6 +2160,9 @@
     "Pug.Other:ModAPIModLoader:ApplyHarmonyPatch:1": [
       "public void ApplyHarmonyPatch(long modId, Type type)"
     ],
+    "Pug.Other:ModAPIModLoader:GetMod:1": [
+      "public LoadedMod GetMod(string name)"
+    ],
     "Pug.Other:ModAPIReflection:GetTypes:1-18": [
       "public Type[] GetTypes(long modId)",
       "{",
@@ -2178,11 +2228,29 @@
     "Pug.Other:ModListMenu:Activate:16": [
       "FetchModIoUpdates();"
     ],
+    "Pug.Other:ModListMenu:SetupSlots:140-142": [
+      "WarningTitleKey = (flag3 ? \"Menu/ModWarningPendingRemoval\" : (flag4 ? \"Menu/ModWarningMissingDependency\" : null)),",
+      "WarningDescKey = ((!flag3 && flag4) ? \"Menu/ModWarningMissingDependencySummary\" : null),",
+      "WarningDetailList = list2,"
+    ],
     "Pug.Other:ModListMenu:SetupSlots:28": [
       "if (IsSteamPlatform())"
     ],
     "Pug.Other:ModListMenuOption:ToggleEnabled:19": [
       "Loader.Instance.SetModDisabled(ModKey, flag);"
+    ],
+    "Pug.Other:ModManager:EarlyInit:3-13": [
+      "Integration.Instance.AssetProcessor += delegate(object asset)",
+      "{",
+      "if (asset is GameObject gameObject && gameObject.GetComponent(typeof(IEntityMonoBehaviourData)) != null)",
+      "{",
+      "API.Authoring.RegisterAuthoringGameObject(gameObject);",
+      "}",
+      "else if (asset is ObjectIDCategoryDataBlock objectIDCategory)",
+      "{",
+      "ObjectIDCategoryCache.Add(objectIDCategory);",
+      "}",
+      "};"
     ],
     "Pug.Other:ModManager:EarlyInit:7": [
       "API.Authoring.RegisterAuthoringGameObject(gameObject);"
@@ -2193,11 +2261,29 @@
     "Pug.Other:ModManager:Init:23": [
       "UnityEngine.Debug.Log($\"Loading mod with ID {loadedMod.ModId}\");"
     ],
+    "Pug.Other:ModManager:Init:23-33": [
+      "UnityEngine.Debug.Log($\"Loading mod with ID {loadedMod.ModId}\");",
+      "string text = Path.Combine(directory, \"Conf\");",
+      "if (Directory.Exists(text))",
+      "{",
+      "Config.ConfFolders.Add(text);",
+      "}",
+      "string text2 = Path.Combine(directory, \"Localization\");",
+      "if (Directory.Exists(text2))",
+      "{",
+      "Config.LocalizationFolders.Add(text2);",
+      "}"
+    ],
     "Pug.Other:ModManager:Init:24-27": [
       "string text = Path.Combine(directory, \"Conf\");",
       "if (Directory.Exists(text))",
       "{",
       "Config.ConfFolders.Add(text);"
+    ],
+    "Pug.Other:ModManager:Init:6-8": [
+      "API.Effects = Manager.effects;",
+      "API.Audio = Manager.audio;",
+      "API.Input = Manager.input;"
     ],
     "Pug.Other:ModManager:Update:8": [
       "Integration.Instance.Update();"
@@ -2342,8 +2428,14 @@
       "cancel = true;",
       "}"
     ],
+    "Pug.Other:NetworkClientStartSystem:OnUpdate:66": [
+      "ModIOUnity.DisableMod(new ModId(mod.modId));"
+    ],
     "Pug.Other:NetworkClientStartSystem:OnUpdate:94": [
       "UnityEngine.Debug.Log($\"send connect with hash {num3} for {item} ghosts\");"
+    ],
+    "Pug.Other:NetworkClientStartSystem:UpdateModChecks:11": [
+      "if (mod.modId > 0)"
     ],
     "Pug.Other:NetworkClientStartSystem:UpdateModChecks:11-30": [
       "if (mod.modId > 0)",
@@ -5775,6 +5867,13 @@
     "PugMod.Loader:Loader:HarmonyPatchType:1": [
       "public void HarmonyPatchType(Mod mod, Type type)"
     ],
+    "PugMod.Loader:Loader:HarmonyPatchType:10-14": [
+      "catch (Exception exception)",
+      "{",
+      "UnityEngine.Debug.Log(\"failed to patch mod \" + mod.Metadata.name + \", got exception\");",
+      "UnityEngine.Debug.LogException(exception);",
+      "}"
+    ],
     "PugMod.Loader:Loader:Load:11": [
       "text = Path.Combine(Application.temporaryCachePath, \"ModLoader\", mod.Metadata.name);"
     ],
@@ -5789,6 +5888,14 @@
     "PugMod.Loader:Loader:Load:6": [
       "List<ModFile> list2 = mod.Metadata.files.FindAll((ModFile x) => x.path.EndsWith(\".cs\"));"
     ],
+    "PugMod.Loader:Loader:LoadBundle:4-9": [
+      "Match match = new Regex(\"_(.+?)\\\\.assetbundle\").Match(bundleFile.path);",
+      "if (match.Success)",
+      "{",
+      "if (!match.Groups[1].Value.Equals(\"Windows\"))",
+      "{",
+      "UnityEngine.Debug.Log(\"Ignoring \" + bundleFile.path + \": wrong platform\");"
+    ],
     "PugMod.Loader:Loader:LoadBundle:50-61": [
       "string text2 = text + \".manifest\";",
       "if (File.Exists(text2))",
@@ -5802,6 +5909,9 @@
       "continue;",
       "}",
       "mod.LoadedAssets.Add(obj);"
+    ],
+    "PugMod.Loader:Loader:LoadBundle:62": [
+      "_modResourceProvider.AddAsset(item.Value, obj);"
     ],
     "PugMod.Loader:Loader:LoadBundle:67": [
       "mod.LoadedAssets.AddRange(assetBundle.LoadAllAssets());"
@@ -5912,6 +6022,9 @@
     "PugMod.Loader:Loader:LoadScripts:84": [
       "HarmonyPatchAssembly(mod, scriptAssembly, _harmony, _checker);"
     ],
+    "PugMod.Loader:Loader:Reload:107": [
+      "_modHandlers.Add(loadedMod2);"
+    ],
     "PugMod.Loader:Loader:Reload:107-110": [
       "_modHandlers.Add(loadedMod2);",
       "try",
@@ -5952,6 +6065,9 @@
       "if (flag)",
       "{",
       "WriteConfig();"
+    ],
+    "PugMod.Loader:Loader:Reload:56": [
+      "List<Mod> mods = _mods.Where((Mod mod3) => (mod3.Source != ModSource.ModIo) ? (!IsModDisabled(GetModKey(mod3.Metadata))) : mod3.EnabledAtRegistration).ToList();"
     ],
     "PugMod.Loader:Loader:Reload:57": [
       "_mods = _sorter.SortMods(mods, _config.preferredLoadOrder);"
@@ -6001,6 +6117,9 @@
     "PugMod.Loader:Loader:Remove:32": [
       "_needsReload = true;"
     ],
+    "PugMod.Loader:Loader:Reset:13": [
+      "_modHandlers.Remove(loadedMod);"
+    ],
     "PugMod.Loader:Loader:Update:1": [
       "public void Update()"
     ],
@@ -6012,6 +6131,9 @@
     ],
     "PugMod.Loader:ModContainer:Init:3": [
       "for (int i = 0; i < _mods.Count; i++)"
+    ],
+    "PugMod.Loader:ModContainer:RemoveMod:4": [
+      "_mods.RemoveAt(index);"
     ],
     "PugMod.Loader:RuntimeDataBlocks:AddMod:5": [
       "ScriptableData.AddDataBlocksLoader(runtimeLoader.name, runtimeLoader);"
@@ -6616,6 +6738,9 @@
     ],
     "modio.UI:Mods:OnModManagementEvent:1": [
       "public static ModManagementEventDelegate OnModManagementEvent;"
+    ],
+    "modio.UnityPlugin:DataStorage:GenerateInstallationDirectoryPath:3": [
+      "return $\"{persistent.RootDirectory}/mods/{modId}_{modfileId}\";"
     ],
     "modio.UnityPlugin:DataStorage:MakeInstallationFromExtractionDirectory:8-9": [
       "result = persistent.DeleteDirectory(text2);",

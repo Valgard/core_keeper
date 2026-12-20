@@ -817,11 +817,12 @@ natural hook.
 ### Replacing a whole atlas
 
 For a full-face replacement the swap point is a Harmony **postfix on
-`TextManager.Init2`** (called exactly once, from `TextManager.Init()`), plus a
-late-arrival call from `IMod.Init()` for mods that finish loading after boot. The
-postfix sets `texture`, clears `_customCharset` so the face falls back to the shared
-static `PugFont.latinCharset`, rebuilds `glyphData`, then calls CK's own
-`InitCodePoints()`. Patch mechanics are in [Harmony and ECS](harmony-and-ecs.md).
+`TextManager.Init2`** (called exactly once, from `TextManager.Init()`). It needs no
+second call from `IMod.Init()` for a mod that loaded too late: at startup every mod has
+finished loading before the game's managers initialise ([ordering details](mod-anatomy.md#ordering-details-that-matter)). The postfix
+sets `texture`, clears `_customCharset` so the face falls back to the shared static
+`PugFont.latinCharset`, rebuilds `glyphData`, then calls CK's own `InitCodePoints()`.
+Patch mechanics are in [Harmony and ECS](harmony-and-ecs.md).
 
 Non-obvious constraints:
 
