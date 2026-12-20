@@ -42,9 +42,12 @@ the time the event fires, so an authoring value a converter reads — a station'
 craftable list, for one — reaches the next conversion at the earliest.
 CoreLib's `[PrefabModification]` is not a third route to the same place: it
 edits graphical prefabs from a prefix on `MemoryManager.Init`, outside the
-conversion, and in CoreLib 5.0.0 and 5.0.1 its dispatch returns early exactly
-when a handler matches, so no such handler runs (`EntityModule.cs`,
-`ApplyPrefabModifications`, in both modfiles).
+conversion, and in CoreLib 5.0.0 and 5.0.1 no such handler runs, for two
+independent reasons (`EntityModule.cs`, `ApplyPrefabModifications`, read in both
+modfiles): the dispatch looks for `EntityMonoBehaviourData` on the prefab, while
+the attribute only accepts a type derived from `EntityMonoBehaviour`, which is
+unrelated to it, so no handler can match; and it returns early exactly when one
+does.
 
 > **The example below is 1.2 code.** 1.3 removed `DatabaseConversionUtility`
 > and `ObjectInfo.prefabInfos`, so it no longer compiles: the loader reports
@@ -872,12 +875,12 @@ applied once per process by a prefix on `LootTableConverter.Convert`.
 and resolve it through `API.Authoring.GetObjectID` inside that prefix;
 `RemoveDrop` takes an `ObjectID`.
 
-**From the code, that prefix runs too early for an unseeded modded item.** Its
-first call — the only one that edits, since CoreLib then clears its flag — comes
-in the startup conversion, and the loot table sits on `MainAuthoringData`'s
-first child, `LootTable`, which the queue reaches before the fifth,
-`PugDatabase`, enqueues the item prefabs. An unseeded modded name enters the
-lookup only when its own prefab converts
+**That prefix runs too early for any name nobody has seeded, vanilla names
+included.** Its first call — the only one that edits, since CoreLib then clears
+its flag — comes in the startup conversion, and the loot table sits on
+`MainAuthoringData`'s first child, `LootTable`, which the queue reaches before
+the fifth, `PugDatabase`, enqueues the item prefabs. An unseeded modded name
+enters the lookup only when its own prefab converts
 (`Pug.ECS.Conversion:ObjectConverter:Convert:5`), so at that point `GetObjectID`
 returns `ObjectID.None` and the drop goes in as `None`, never to be resolved
 again; a drop registered after the startup conversion — from `Init`, say — is
@@ -888,8 +891,13 @@ pre-seeded before the conversion ([below](#pinning-a-modded-items-objectid-seed-
 which seeds its items for this reason, in a 1.3.1.3 client log of 2026-12-18:
 CoreLib's `Adding new loot!` comes in the first conversion, before `PugDatabase
 initialized`, and each seeded name resolves to its seed (`WoodSledge is 57218`).
-That an unseeded or vanilla name resolves to `None` there is source reading
-against CoreLib 5.0.1, and **unverified** in game.
+The lookup itself was measured with a probe on 1.3.1.3 (client, 2026-12-20, full
+mod set): at the first `LootTableConverter.Convert` it held 26 names, all of
+them seeded by Complete Tools or Caveling Divining Rod, and no `Torch`; by the
+first `Update` it held 2434, `Torch` among them, with `Convert` called only that
+once. CoreLib 5.0.1 resolves a drop's name through that lookup alone, so a drop
+that names a vanilla item, or a modded one nobody seeded, goes in as `None`.
+Seed the name first, as Complete Tools does for its own.
 
 **The two lists in a table are rolled differently, and only one of them
 tolerates an appended entry.**
