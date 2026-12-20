@@ -386,6 +386,45 @@ under suspicion, while controls such as `AmberBoulder` (ObjectID 5606) and
 `CrystalMeteorBoulder` (5879) stay flat across the same copies, the signal is
 real even though every number is an undercount.
 
+### Worked example: reading a player's inventory out of the file
+
+A player's inventory sits in the world file as a run of the same 12-byte
+records, one per slot in document order, empty slots included as `ObjectID` 0.
+Nothing marks where the run begins, so anchor it on a pair you already know:
+read `inventory` and `inventoryObjectNames` out of that character's
+`saves/<slot>.json`, pack one distinctive `(ObjectID, Amount)` as two
+little-endian `int`s, and search the decompressed blob for it. A slot holding
+several hundred of one tool is specific enough to land exactly once.
+
+**Then verify the anchor before reading anything off it**, by stepping forward
+in strides of 12 and comparing slot by slot against the character file. Dozens
+of matching pairs in a row rule out the false positive the section above warns
+about; a single match does not. A known pair makes the search self-checking,
+which is the only thing that makes this approach sound without a parser. The
+stride is the trap: 16 is the likelier guess and produces data that looks
+almost right, with every fourth field sliding into the next record.
+
+**The offset is a property of one file, not of the format.** It moves with
+every save, so re-derive it per file and never carry a number over.
+
+**Compare holdings, never positions.** Slot *k* in the world and slot *k* in
+the character file need not hold the same thing: a player rearranges items, and
+a row of equipment pouches shifted down by one slot reads as eight
+simultaneous losses in a slot-by-slot diff while nothing is missing at all.
+Reduce both sides to a `name → total` tally and diff that instead. The slot
+view answers "what changed where", which is a different question and rarely the
+one being asked — measured here on a real pair of saves, where a slot diff
+reported sixteen changes and the tally eight, and the eight turned out to be a
+player tidying up rather than any defect at all.
+
+**A difference between the two is not by itself a loss.** The world file holds
+what that world knows about the character, and a player whose last session was
+this same world loads the inventory from there rather than from the character
+file ([the skip](database-and-baking.md#where-a-modded-items-objectid-comes-from)).
+The two therefore drift apart whenever the character has been anywhere else
+since, which makes a plain diff between them a statement about two points in
+time, not about anything going missing.
+
 ## The map file
 
 `maps/<character-slot>/<server-index>.mapparts.gzip` is the friendly one, and it is
