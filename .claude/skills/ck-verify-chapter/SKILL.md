@@ -538,9 +538,11 @@ Then rewrap the file by name. Two things to know about it:
   decompile has no file for. Each names the command that resolves it. Resolve
   those first — a chapter written half in each notation is worse than one
   written wholly in the old one.
-- **Some citations keep an absolute line permanently** — at namespace level, or
-  in a `.prefab`, which is not C# — so "every citation changed" is the wrong
-  success test. The report names each and says why.
+- **A citation into a `.prefab` keeps its absolute line permanently**, because
+  that is not C# and has no elements, so "every citation changed" is the wrong
+  success test. The report names each such citation and says why. Where it says
+  that no type encloses a C# line, look at the source before believing it: a
+  gap in the parser reads exactly the same.
 
 **A game update is the other case, and `--capture` is the wrong tool for it.**
 When the decompile has been regenerated, the recorded text has not changed but

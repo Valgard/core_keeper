@@ -813,9 +813,6 @@
     "Pug.Objects:InfoBoardSmall:UpdateGraphicsFromObjectInfo:1": [
       "public override void UpdateGraphicsFromObjectInfo(ObjectInfo info)"
     ],
-    "Pug.Other:12990": [
-      "RunWithoutJobSystem_0000037A$BurstDirectCall.Invoke(ref query, jobPtr);"
-    ],
     "Pug.Other:AchievementsManager:TriggerAchievement(AchievementID):1": [
       "[Conditional(\"PUG_ACHIEVEMENTS\")]"
     ],
@@ -827,6 +824,9 @@
     ],
     "Pug.Other:Action:UIInteract:1": [
       "[ActionIdFieldInfo(categoryName = \"Common actions used in multiple input contexts\", friendlyName = \"UIInteract\")]"
+    ],
+    "Pug.Other:AttackSystem_36201DD2_LambdaJob_0_Job:RunWithoutJobSystem:5": [
+      "RunWithoutJobSystem_0000037A$BurstDirectCall.Invoke(ref query, jobPtr);"
     ],
     "Pug.Other:BenchmarkRunner:CreateMetrics:26": [
       "if (Manager.ecs.ServerWorld != null)"
@@ -6268,7 +6268,7 @@
     "Trivial.CodeSecurity:TypeChecker:SecurityCheckCode:1": [
       "public override void SecurityCheckCode(CodeSecurityContext context, TypeDefinition typeDefinition)"
     ],
-    "Unity.Entities:10166-10186": [
+    "Unity.Entities:ComponentSystemBase:151-171": [
       "protected virtual void OnCreate()",
       "{",
       "}",
@@ -6291,31 +6291,10 @@
       "[RequiredMember]",
       "protected virtual void OnDestroy()"
     ],
-    "Unity.Entities:11024": [
+    "Unity.Entities:ComponentSystemGroup:OnStopRunningInternal:18": [
       "SystemBaseRegistry.CallOnStopRunning(ptr);"
     ],
-    "Unity.Entities:58148-58166": [
-      "[ExcludeFromBurstCompatTesting(\"Uses managed delegate\")]",
-      "private static void SelectManagedFn(out ulong result, ref ulong burstFn, ForwardingFunc managedFn)",
-      "{",
-      "if (burstFn != 0L)",
-      "{",
-      "FunctionPointer<ForwardingFunc> functionPointer = new FunctionPointer<ForwardingFunc>((IntPtr)(long)burstFn);",
-      "try",
-      "{",
-      "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(functionPointer.Invoke));",
-      "return;",
-      "}",
-      "catch (InvalidCastException)",
-      "{",
-      "Debug.LogWarning($\"SelectManagedFn failed to cast {functionPointer.GetType()}. BurstFn: {burstFn}.Forwarding Func: {managedFn.GetType()}. Falling back to managed delegate. Please report this as a bug using Help > Report a Bug...\");",
-      "burstFn = 0uL;",
-      "}",
-      "}",
-      "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(managedFn));",
-      "}"
-    ],
-    "Unity.Entities:58169-58189": [
+    "Unity.Entities:SystemBaseRegistry:SelectBurstFn:2-22": [
       "private static void SelectBurstFn(out ulong result, out ulong defeatGc, ulong burstFn, ForwardingFunc managedFn)",
       "{",
       "if (burstFn != 0L)",
@@ -6338,13 +6317,34 @@
       "defeatGc = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(forwardingFunc));",
       "result = (ulong)(long)Marshal.GetFunctionPointerForDelegate(forwardingFunc);"
     ],
-    "Unity.Entities:67217": [
+    "Unity.Entities:SystemBaseRegistry:SelectManagedFn:1-19": [
+      "[ExcludeFromBurstCompatTesting(\"Uses managed delegate\")]",
+      "private static void SelectManagedFn(out ulong result, ref ulong burstFn, ForwardingFunc managedFn)",
+      "{",
+      "if (burstFn != 0L)",
+      "{",
+      "FunctionPointer<ForwardingFunc> functionPointer = new FunctionPointer<ForwardingFunc>((IntPtr)(long)burstFn);",
+      "try",
+      "{",
+      "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(functionPointer.Invoke));",
+      "return;",
+      "}",
+      "catch (InvalidCastException)",
+      "{",
+      "Debug.LogWarning($\"SelectManagedFn failed to cast {functionPointer.GetType()}. BurstFn: {burstFn}.Forwarding Func: {managedFn.GetType()}. Falling back to managed delegate. Please report this as a bug using Help > Report a Bug...\");",
+      "burstFn = 0uL;",
+      "}",
+      "}",
+      "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(managedFn));",
+      "}"
+    ],
+    "Unity.Entities:UnmanagedUpdate_000013FA$BurstDirectCall:Invoke:1": [
       "public unsafe static void Invoke(void* pSystemState)"
     ],
-    "Unity.Entities:67551": [
+    "Unity.Entities:WorldUnmanagedImpl:CallSystemOnCreateWithCleanup:8": [
       "SystemBaseRegistry.CallOnCreate(statePtr);"
     ],
-    "Unity.Entities:67745-67750": [
+    "Unity.Entities:WorldUnmanagedImpl:UnmanagedUpdate$BurstManaged:16-21": [
       "else if (((SystemState*)pSystemState)->PreviouslyEnabled)",
       "{",
       "((SystemState*)pSystemState)->PreviouslyEnabled = false;",

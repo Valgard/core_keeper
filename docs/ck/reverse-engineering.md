@@ -220,12 +220,17 @@ to.** A line is anchored to the innermost thing that names it: the member that
 contains it, else the type, else nothing. The type tier is a real fallback
 rather than a second choice — `PlayerController` is some 7,600 lines, so a
 type-anchored line is exposed to a great deal — and the bare form is the escape
-hatch, permitted only where no type encloses the line at all. Five citations
-here are genuinely that case, all at namespace level in `Unity.Entities`, plus
-one `.prefab` reference that is not C# and has no elements to name. Every other
-bare citation in the handbook — and most of them still are bare, because the
-migration runs chapter by chapter — is one the escape hatch does not cover and
-the next pass over that chapter will anchor.
+hatch, permitted only where no type encloses the line at all. What uses it here
+are the references into `.prefab` files, which are not C# and have no elements
+to name. Until 2026-12-20 this paragraph also counted five citations at
+namespace level in `Unity.Entities`. They stand inside ordinary types; the
+parser behind the tools had given that file up and found hardly any.
+
+**A name with a running number in it is a weak anchor.** Burst numbers the
+helpers it generates, as in `Run_0000037A$BurstDirectCall`. In `Unity.Entities`
+those names were the same in all six builds compared, from 1.2.1.5 to 1.3.1.3.
+In `Pug.Other` between 0 and 84 % of them survived from one build to the next,
+so there the method that calls the helper is the better thing to cite.
 
 **The first field names an assembly or a file.** Mostly it is
 `<Assembly>.decompiled.cs` in the checkout, but a citation can name a Unity

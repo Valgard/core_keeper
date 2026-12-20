@@ -50,12 +50,13 @@ that, because the bind itself succeeded.
 
 The dispatch chain is worth knowing, because the fix only makes sense against
 it. `WorldUnmanagedImpl.UpdateSystem` invokes `UnmanagedUpdate` as a
-`$BurstDirectCall` (`Unity.Entities:67217`), which takes the Burst path when
-`BurstCompiler.IsEnabled` **and** the function pointer it holds is non-zero, and
-runs the managed body otherwise. The one way the code itself shows that pointer
-coming out zero is `GetFunctionPointerDiscard` being stripped — it is
-`[BurstDiscard]` — when the call already runs inside Burst. What
-`CompileFunctionPointer` returns for a function Burst fails to compile is
+`$BurstDirectCall`
+(`Unity.Entities:UnmanagedUpdate_000013FA$BurstDirectCall:Invoke:1`), which
+takes the Burst path when `BurstCompiler.IsEnabled` **and** the function pointer
+it holds is non-zero, and runs the managed body otherwise. The one way the code
+itself shows that pointer coming out zero is `GetFunctionPointerDiscard` being
+stripped — it is `[BurstDiscard]` — when the call already runs inside Burst.
+What `CompileFunctionPointer` returns for a function Burst fails to compile is
 `Unity.Burst`'s, which neither tree decompiles, and the game does not leave that
 case alone: `Manager.EarlyInit` installs a Harmony finalizer on
 `BurstCompiler.Compile` (`Pug.Other:Manager:EarlyInit:24`) that turns the `Burst
@@ -69,7 +70,8 @@ where `CheckBurst` is `[BurstDiscard]` and therefore stripped, so its `status`
 stays `true` and the per-system `BurstFunctionEnabledBits` flag is never read on
 that path — called from managed code instead, `status` becomes `false` and the
 bits decide, which is the path [the two halves](#the-isystem-call-has-two-halves-and-only-one-of-them-is-global) turn on. The function then invoked
-is whatever `SelectBurstFn` (`Unity.Entities:58169-58189`) stored — the
+is whatever `SelectBurstFn`
+(`Unity.Entities:SystemBaseRegistry:SelectBurstFn:2-22`) stored — the
 Burst-compiled body where one exists, and a managed forwarding thunk where the
 function was not Burst-compiled. So "the Burst path" names the dispatch route,
 not a guarantee that native code runs.
@@ -109,7 +111,7 @@ the branch selects is which system gets patched how:
 | System shape | What actually happens |
 |---|---|
 | **`ISystem` struct** (unmanaged) | the two-halves mechanism below |
-| **`SystemBase` class** (managed) | `PatchManagedSystem` Harmony-patches `OnCreate`/`OnStartRunning`/`OnUpdate`/`OnStopRunning`/`OnDestroy` with prefixes and postfixes that toggle `BurstCompiler.Options.EnableBurstCompilation` around each call — immediately, globally, with no world registry involved. It looks each one up with `GetMethod` and no `DeclaredOnly` (`PugMod.SDK.Runtime:BurstDisabler:PatchManagedSystem:20`), so a method the system does not override resolves to the nearest declaration up its chain — for a system deriving from `PugSimulationSystemBase`, that base's own override of `OnCreate`, `OnStartRunning` or `OnUpdate` (`Pug.Other:PugSimulationSystemBase:OnCreate:2`, `Pug.Other:PugSimulationSystemBase:OnStartRunning:2`, `Pug.Other:PugSimulationSystemBase:OnUpdate:2`), otherwise the `protected virtual` one on `ComponentSystemBase` (`Unity.Entities:10166-10186`) — and **that shared method** is patched, for every system that inherits it, not only yours. The `Could not find method` warning cannot fire for these five on a `SystemBase`; this is read off the reflection rules, not measured |
+| **`SystemBase` class** (managed) | `PatchManagedSystem` Harmony-patches `OnCreate`/`OnStartRunning`/`OnUpdate`/`OnStopRunning`/`OnDestroy` with prefixes and postfixes that toggle `BurstCompiler.Options.EnableBurstCompilation` around each call — immediately, globally, with no world registry involved. It looks each one up with `GetMethod` and no `DeclaredOnly` (`PugMod.SDK.Runtime:BurstDisabler:PatchManagedSystem:20`), so a method the system does not override resolves to the nearest declaration up its chain — for a system deriving from `PugSimulationSystemBase`, that base's own override of `OnCreate`, `OnStartRunning` or `OnUpdate` (`Pug.Other:PugSimulationSystemBase:OnCreate:2`, `Pug.Other:PugSimulationSystemBase:OnStartRunning:2`, `Pug.Other:PugSimulationSystemBase:OnUpdate:2`), otherwise the `protected virtual` one on `ComponentSystemBase` (`Unity.Entities:ComponentSystemBase:151-171`) — and **that shared method** is patched, for every system that inherits it, not only yours. The `Could not find method` warning cannot fire for these five on a `SystemBase`; this is read off the reflection rules, not measured |
 
 **The two halves below, the per-world snapshot, and the dedicated-server trap
 built on it apply to the `ISystem` path only.** A managed `SystemBase` never
@@ -156,12 +158,16 @@ what the postfix restores — and leaves `__state` null on the unarmed path, so
 that postfix restores nothing when the prefix did nothing. If half 2 never armed
 for the world your system runs in, half 1 is dead weight **for the calls that go
 through `UpdateSystem`** — `OnUpdate`, `OnStartRunning`, and `OnStopRunning`
-when a system stops between two of its updates (`Unity.Entities:67745-67750`).
+when a system stops between two of its updates
+(`Unity.Entities:WorldUnmanagedImpl:UnmanagedUpdate$BurstManaged:16-21`).
 Lifecycle calls the engine makes from managed code are a different path: there
 `CheckBurst` runs for real, the enable bits are read, and half 1 alone selects
 `ManagedFunctionsUnBursted` — `OnCreate` for a system created after the
-registration (`Unity.Entities:67551`), `OnStopRunning` when a parent group stops
-(`Unity.Entities:11024`), `OnDestroy` at teardown.
+registration
+(`Unity.Entities:WorldUnmanagedImpl:CallSystemOnCreateWithCleanup:8`),
+`OnStopRunning` when a parent group stops
+(`Unity.Entities:ComponentSystemGroup:OnStopRunningInternal:18`), `OnDestroy` at
+teardown.
 
 The same patch's `Postfix` restores `EnableBurstCompilation` to whatever it was
 before the `Prefix` ran. So the bypass is a **window around that one system's
@@ -772,11 +778,13 @@ open for anything a mod marks `[BurstCompile]`.
   asks for the system's Burst function pointer, `SelectBurstFn` finds none and
   hands out a pointer onto a managed delegate instead — one that, on that Burst
   dispatch route, also catches and logs any exception the method throws
-  (`Unity.Entities:58169-58189`). The delegates for calls the engine makes from
-  managed code are built by `SelectManagedFn` from the raw method, with no such
-  catch (`Unity.Entities:58148-58166`), so an exception there — out of
-  `OnCreate`, say — propagates. An `ISystem` in a precompiled DLL is not covered
-  by any of this: `AddEntitySystems` runs only for compiled scripts.
+  (`Unity.Entities:SystemBaseRegistry:SelectBurstFn:2-22`). The delegates for
+  calls the engine makes from managed code are built by `SelectManagedFn` from
+  the raw method, with no such catch
+  (`Unity.Entities:SystemBaseRegistry:SelectManagedFn:1-19`), so an exception
+  there — out of `OnCreate`, say — propagates. An `ISystem` in a precompiled DLL
+  is not covered by any of this: `AddEntitySystems` runs only for compiled
+  scripts.
 - **A native library in `Libraries/` cannot be loaded.** `ModBuilder.BuildLibraries`
   copies any `.dll`, and the loader treats each one as a managed assembly
   (`PugMod.Loader:Loader:LoadDll:29`); one it cannot load fails the whole mod.
@@ -822,11 +830,12 @@ managed where most of the game's `ISystem`s run Bursted — not all of them; som
 are registered with `burstCompileBits` 0 too, and a `SystemBase`'s own methods
 run managed either way, though not necessarily the jobs its `Entities.ForEach`
 generates: `AttackSystem`'s runs through a `$BurstDirectCall`
-(`Pug.Other:12990`). Where that cost would show is **unverified**, never measured
-here; a system of the mod's own iterating many entities every frame is the
-likely place, and [the performance rule](#the-performance-rule) applies there first. The upside is the
-mirror image of this chapter's opening problem: no `BurstDisabler` is needed to
-patch a mod's own source-compiled system.
+(`Pug.Other:AttackSystem_36201DD2_LambdaJob_0_Job:RunWithoutJobSystem:5`). Where
+that cost would show is **unverified**, never measured here; a system of the
+mod's own iterating many entities every frame is the likely place, and [the performance rule](#the-performance-rule)
+applies there first. The upside is the mirror image of this chapter's opening
+problem: no `BurstDisabler` is needed to patch a mod's own source-compiled
+system.
 
 ## Harmony binding mechanics
 
