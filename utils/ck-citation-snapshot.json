@@ -6660,6 +6660,9 @@
     "Unity.Entities:SerializeUtility:WriteArchetypes:8": [
       "writer.Write(ptr->TypesCount - 1);"
     ],
+    "Unity.Entities:SerializeUtility:WriteChunks:34": [
+      "ChunkDataUtility.MemsetUnusedChunkData(ptr, chunkBuffer, 0, entityCount);"
+    ],
     "Unity.Entities:SystemBaseRegistry:SelectBurstFn:2-22": [
       "private static void SelectBurstFn(out ulong result, out ulong defeatGc, ulong burstFn, ForwardingFunc managedFn)",
       "{",

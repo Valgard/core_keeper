@@ -137,7 +137,8 @@ whatever the world holds, and its zero hits prove nothing about the content. (Un
 ### Walking the chunks: what a parser needs
 
 Everything below is read from the 1.3.1.3 code and was run against the twelve files.
-In Python it came to about 200 lines, the table of component sizes included.
+This repository's `utils/world_file.py` does it for objects and their positions; it does
+not read long buffers.
 
 | Step | Where |
 |---|---|
@@ -164,10 +165,14 @@ more than 128 (`Unity.Entities:EntityComponentStore:CreateArchetype:158`).
 `MapMarkerCustomDataSerializedCD` is a 16-byte address and an `int`, and takes
 24 bytes rather than 20, because the address is built on two `long`s. A wrong
 size usually shows: the arrays behind it decode to nonsense, and where it
-changes the capacity, the ones before it do too. The check to run is the object
-id — with the right layout not one of the 162,674 object records in the largest
-world had an `ObjectID` outside the game's enum, and in the older copies the
-only ones outside it were in the range of modded items.
+changes the capacity, the ones before it do too. The file holds a check of its
+own: on save the game zeroes everything behind the last entity of every array
+(`Unity.Entities:SerializeUtility:WriteChunks:34`), so anything else found there
+means that an array does not lie where you computed it. In the twelve files that
+space is empty in every chunk that holds objects. The object id is a second
+check — with the right layout not one of the 162,674 object records in the
+largest world had an `ObjectID` outside the game's enum, and in the older copies
+the only ones outside it were in the range of modded items.
 
 ### What a string pass finds
 
