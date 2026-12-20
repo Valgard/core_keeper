@@ -897,7 +897,12 @@ them seeded by Complete Tools or Caveling Divining Rod, and no `Torch`; by the
 first `Update` it held 2434, `Torch` among them, with `Convert` called only that
 once. CoreLib 5.0.1 resolves a drop's name through that lookup alone, so a drop
 that names a vanilla item, or a modded one nobody seeded, goes in as `None`.
-Seed the name first, as Complete Tools does for its own.
+Passing an `ObjectID` to `DropTableInfo` does not help: the constructor stores
+its name and looks that up again. Seed the name first, as Complete Tools does for
+its own. Through 1.2 the order was the other way round: the startup conversion
+enqueued every item prefab ahead of the authoring prefab that carries the loot
+table (read in 1.2.1.5), so the lookup was full by then; from 1.3.0.2 on it
+enqueues the authoring prefab alone.
 
 **The two lists in a table are rolled differently, and only one of them
 tolerates an appended entry.**
