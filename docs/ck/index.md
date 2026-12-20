@@ -156,6 +156,9 @@ symptom, not the topic.
 | An object turns invisible (edge-on) or cannot be used after you gave it an interactable | [Prefabs and rendering](prefabs-and-rendering.md#interactable-must-be-set-and-on-a-directional-object-it-must-be-a-child) — `interactable` is null, or points at the root |
 | ECS initialisation fails after you added interaction components at bake time (on a Wine host, the game then hangs on exit) | [Prefabs and rendering](prefabs-and-rendering.md#interaction-triggers-need-an-interactableobject-first) — the post converter found no `InteractableObject` |
 | An RPC about an object the player just placed has no effect | [Multiplayer and server](multiplayer-and-server.md#a-just-placed-object-cannot-be-named-in-an-rpc-yet) — the object is still a predicted ghost with no id |
+| A key of your mod answers on the title screen and is dead in a menu opened inside a world | [UI framework](ui-framework.md#which-input-actions-you-can-use-inside-a-menu) — the menu switches off every input map tagged `gameplay`, yours included |
+| Your dialog's callback is never called although the player answered | [UI framework](ui-framework.md#reusing-cks-restart-required-dialog) — the game has one popup, and a newcomer takes an unanswered one over |
+| The hint bar freezes, or your prompt shows up in vanilla menus | [UI framework](ui-framework.md#never-rewrite-a-list-you-have-handed-to-gethelpbuttonstoshow) — the list you were handed is shared, and the bar compares it with itself |
 | The sign or chest window shows a stale visibility state | [UI framework](ui-framework.md#the-sign-window-reads-the-visibility-state-once) — it reads the state only when it opens |
 
 ## Start from the task

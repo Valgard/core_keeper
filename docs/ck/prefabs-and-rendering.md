@@ -542,10 +542,11 @@ a sprite that should be visible is gone.
    `SpriteRenderer`, `style: maskInteraction` on a `PugText`. The default `0` (None)
    ignores every mask there is.
 2. **It sits on the `"GUI"` sorting layer.** A renderer left on the `"Default"` layer it
-   starts on (see [a freshly added SpriteRenderer starts out broken](#a-freshly-added-spriterenderer-starts-out-broken) above) is not clipped
-   at all, mask or no mask.
+   starts on (see [a freshly added SpriteRenderer starts out broken](#a-freshly-added-spriterenderer-starts-out-broken) above) is outside every mask range on `"GUI"`, and with `VisibleInsideMask` set that means it is [not drawn at all](#visibleinsidemask-with-no-active-mask-renders-nothing-at-all).
 3. **Its sorting order lies inside the mask's custom sorting-layer range.** The range is
-   about *capture* — which renderers this mask governs — not about draw order.
+   about *capture* — which renderers this mask governs — not about draw order. A mask
+   without a custom range (`m_IsCustomRangeActive: 0`) governs every layer and order, so
+   the last two conditions do not apply to it.
 
 The corollary is the deliberate exemption: leaving a renderer at `maskInteraction: None`
 is how you keep it visible even though it sits inside the range. A mod's own `ScrollBar`
