@@ -178,7 +178,8 @@ def plan_file(path, decompile, recorded, structures=None):
         elif chapter:
             refusals.append(
                 f"{where}  not in the snapshot — "
-                "capture it first (uv run utils/check_citation_drift.py --capture)"
+                "capture it first (uv run utils/check_citation_drift.py --capture "
+                "--game-version <build>)"
             )
             continue
 
@@ -350,6 +351,9 @@ def rekey_snapshot(snapshot, rewrites, still_cited):
     would hide a mis-anchoring behind fresh evidence.
     """
     citations = dict(snapshot.get("citations", {}))
+    # Which build a record kept by a capture was read from. It belongs to the
+    # record, so it moves with it.
+    builds = dict(snapshot.get("carried_over", {}))
     added, removed = [], []
     for rewrite in rewrites:
         if rewrite.token in citations and rewrite.anchored in still_cited:
@@ -362,6 +366,8 @@ def rekey_snapshot(snapshot, rewrites, still_cited):
                     f"`{rewrite.token}` — two citations cannot share one key and one line"
                 )
             citations[rewrite.anchored] = citations[rewrite.token]
+            if rewrite.token in builds:
+                builds[rewrite.anchored] = builds[rewrite.token]
             added.append(rewrite.anchored)
         if rewrite.token not in still_cited:
             if rewrite.token in citations and rewrite.anchored not in citations:
@@ -384,7 +390,11 @@ def rekey_snapshot(snapshot, rewrites, still_cited):
                 )
             removed.append(rewrite.token)
             citations.pop(rewrite.token, None)
-    return {**snapshot, "citations": citations}, tuple(added), tuple(removed)
+            builds.pop(rewrite.token, None)
+    rekeyed = {**snapshot, "citations": citations}
+    if builds:
+        rekeyed["carried_over"] = builds
+    return rekeyed, tuple(added), tuple(removed)
 
 
 def anchored_already(path):

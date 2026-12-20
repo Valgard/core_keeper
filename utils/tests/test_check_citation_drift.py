@@ -235,14 +235,24 @@ def test_an_unrecognised_asset_extension_is_not_searched_for(tmp_path):
     assert mod.resolve("Foo.mat", 1, 1, tree) is None
 
 
-def test_a_line_past_the_end_yields_an_empty_list_not_a_crash(tmp_path):
-    """A citation surviving a shrinking file is drift, not a crash.
+@pytest.mark.parametrize(("first", "last"), [(900, 900), (2, 5), (3, 3)])
+def test_a_span_past_the_end_of_the_file_does_not_resolve(tmp_path, first, last):
+    """A span the file does not hold in full resolves to nothing, not to what is left of it.
 
-    The compare step has to see "nothing there now" as a difference it can
-    report.
+    This used to return the slice: `[]` for a line past the end, and whatever
+    was left for a range that ran over it. Both are values a capture can
+    record, and a recorded one compares equal to itself on every later run --
+    so a mistyped line number would be confirmed forever. An anchored citation never
+    had the gap, because `locate` refuses an offset that leaves its element.
     """
     tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
-    assert mod.resolve("Pug.Other", 900, 900, tree) == []
+    assert mod.resolve("Pug.Other", first, last, tree) is None
+
+
+def test_a_span_ending_on_the_last_line_still_resolves(tmp_path):
+    """The boundary of the rule above, which an off-by-one would take with it."""
+    tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+    assert mod.resolve("Pug.Other", 1, 2, tree) == ["a", "b"]
 
 
 def test_source_for_resolves_a_decompiled_assembly(tmp_path):
@@ -423,16 +433,23 @@ def test_an_unresolvable_citation_is_not_also_reported_as_uncited():
     assert problems == []
 
 
-def test_a_line_that_vanished_reports_the_empty_side_readably():
-    """A citation whose line ran past the end of a shrunk file renders readably.
+def test_a_line_that_vanished_is_reported_as_past_the_end():
+    """An absolute citation the file no longer reaches names that cause.
 
-    When the corpus side of a comparison is an empty list, compare()
-    renders it as "(past end of file)" rather than an unreadable empty
-    string.
+    It shares the unresolved outcome with a renamed member, but a bare line
+    number names no member, so "was renamed" would send the reader looking for
+    something that never existed.
     """
-    problems = mod.compare({"Pug.Other:900": []}, {"Pug.Other:900": ["gone()"]}, {"Pug.Other:900"})
-    assert len(problems) == 1
-    assert "past end of file" in problems[0]
+    problems = mod.compare(
+        {"Pug.Other:900": None}, {"Pug.Other:900": ["gone()"]}, {"Pug.Other:900"}
+    )
+    assert problems == ["Pug.Other:900  points past the end of the file  was: gone()"]
+
+
+def test_an_empty_record_is_rendered_readably():
+    """A snapshot from before a line past the end stopped being captured may hold one."""
+    problems = mod.compare({"Pug.Other:2": ["b"]}, {"Pug.Other:2": []}, {"Pug.Other:2"})
+    assert problems == ["Pug.Other:2  was: (past end of file)  now: b"]
 
 
 def test_capture_writes_a_snapshot_and_succeeds(tmp_path, capsys):
@@ -762,8 +779,8 @@ def test_a_citation_naming_an_element_without_a_line_resolves_to_its_first(
 def test_a_member_anchor_into_a_non_csharp_file_is_reported_as_such(tmp_path):
     """Not as a rename, which is a cause a `.prefab` cannot have.
 
-    Three causes share one `None` from `resolve_citation`, and `compare` turns
-    that into a sentence. Saying "the class or member was renamed" about a file
+    Several causes share one `None` from `resolve_citation`, and `compare` turns
+    that into a sentence. Saying "the class or member is gone" about a file
     that has no classes at all is a false cause on a gate that blocks, so this
     one is separated before it ever becomes a `None`.
     """
@@ -805,6 +822,12 @@ def test_collect_records_an_unresolved_citation_rather_than_dropping_it(tmp_path
     assert seen == {"A:Foo:Gone:1"}
 
 
+UNRESOLVED = (
+    "no longer resolves — the class or member is gone, shorter than the cited line, "
+    "or no longer named unambiguously"
+)
+
+
 def test_a_citation_that_stopped_resolving_is_reported_as_such():
     """The third drift outcome, distinct from "not in the snapshot".
 
@@ -813,7 +836,21 @@ def test_a_citation_that_stopped_resolving_is_reported_as_such():
     missing symbol into the snapshot as though it were fine.
     """
     problems = mod.compare({"A:Foo:Bar:3": None}, {"A:Foo:Bar:3": ["x();"]}, {"A:Foo:Bar:3"})
-    assert problems == ["A:Foo:Bar:3  no longer resolves — the class or member was renamed"]
+    assert problems == [f"A:Foo:Bar:3  {UNRESOLVED}  was: x();"]
+
+
+@pytest.mark.parametrize("token", ["A:Foo:Gone:1", "A:Gone:1", "A:Foo:Bar:900", "A:Foo:Twin:1"])
+def test_an_unresolved_anchor_names_every_cause_it_can_have(tmp_path, token):
+    """Gone, shorter than the offset, or ambiguous: `locate` answers all three alike.
+
+    Naming only the rename was wrong for citations the 1.3.1 update left
+    unresolved: in some, the member was still there and had merely got shorter.
+    """
+    source = ["class Foo", "{", "void Bar()", "{", "}", "void Twin()", "{", "}"]
+    tree = make_decompile(tmp_path, "A", [*source, "void Twin()", "{", "}", "}"])
+    write_chapter(tmp_path, "a.md", f"`{token}`\n")
+    corpus, _, cited = mod.collect(tmp_path, tree)
+    assert mod.compare(corpus, {}, cited) == [f"{token}  {UNRESOLVED}"]
 
 
 def test_an_unresolved_citation_is_not_also_reported_as_stale():
@@ -823,12 +860,11 @@ def test_an_unresolved_citation_is_not_also_reported_as_stale():
 
 
 def test_capture_leaves_out_a_citation_that_does_not_resolve(tmp_path, capsys):
-    """Recorded as null it would compare equal to itself and be confirmed forever.
+    """The snapshot records what a cited line says, and null is not something a line can say.
 
-    The snapshot records what a cited line says, and "nothing" is not something
-    a line can say. So the entry is omitted and reported, which keeps capture's
-    promise -- record what resolved -- without writing a vanished symbol in as
-    though it were fine.
+    So the entry is omitted and reported, which keeps capture's promise --
+    record what resolved -- without writing a vanished symbol in as though it
+    were fine.
     """
     tree = make_decompile(tmp_path, "A", SOURCE)
     write_chapter(tmp_path, "a.md", "see `A:Foo:Bar:3` and `A:Foo:Gone:1` here\n")
@@ -850,4 +886,350 @@ def test_capture_leaves_out_a_citation_that_does_not_resolve(tmp_path, capsys):
 
     assert code == 0
     assert set(json.loads(snapshot.read_text())["citations"]) == {"A:Foo:Bar:3"}
-    assert "A:Foo:Gone:1  no longer resolves — not captured" in capsys.readouterr().out
+    assert f"A:Foo:Gone:1  {UNRESOLVED}; not captured" in capsys.readouterr().out
+
+
+def run_drift(root, tree, snapshot, *flags):
+    """Run the checker the way the command line does, against a throwaway snapshot."""
+    return mod.main(["x", *flags, "--decompile", str(tree), "--snapshot", str(snapshot), str(root)])
+
+
+CAPTURE = ("--capture", "--game-version", "1.3.1.3-35bc")
+
+
+class TestCaptureDoesNotLoseRecords:
+    """`--capture` rewrites the only record of what each cited line said.
+
+    Most tests here are a way that record was once dropped, overwritten or
+    mislabelled while the run reported success. The rest hold what a fix could
+    have broken: that capture still cleans up, and still repairs.
+    """
+
+    @pytest.mark.parametrize("chapter", [None, "prose without a citation\n"])
+    @pytest.mark.parametrize("flags", [CAPTURE, ()])
+    def test_an_empty_census_is_refused_and_writes_nothing(self, tmp_path, capsys, flags, chapter):
+        """No citation found means "not looked at", never "nothing is cited".
+
+        `root` used to default to the working directory while the snapshot is found
+        beside the script, so running this from `utils/` read no chapter at all
+        -- and a capture then emptied the snapshot and exited 0. A compare from
+        the same directory went on to print "OK — 0 citation(s)".
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        if chapter is not None:
+            write_chapter(tmp_path, "one.md", chapter)
+        snapshot = tmp_path / "snap.json"
+        before = json.dumps({"citations": {"Pug.Other:2": ["b"]}, "game_version": "old"})
+        snapshot.write_text(before)
+
+        code = run_drift(tmp_path, tree, snapshot, *flags)
+
+        assert code == 1
+        assert snapshot.read_text() == before
+        out = capsys.readouterr().out
+        assert f"no citation found in {tmp_path.resolve() / 'docs' / 'ck'}" in out
+
+    def test_an_empty_census_is_refused_even_against_an_empty_snapshot(self, tmp_path, capsys):
+        """The state a wiped snapshot leaves behind, where nothing differs from nothing."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a"])
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(json.dumps({"citations": {}, "game_version": "old"}))
+
+        assert run_drift(tmp_path, tree, snapshot) == 1
+        assert "OK" not in capsys.readouterr().out
+
+    @pytest.mark.parametrize("name", ["Unrelated", "Pug.Other"])
+    def test_a_capture_that_resolves_nothing_is_refused(self, tmp_path, capsys, name):
+        """A decompile that answers no citation at all is the wrong one.
+
+        Both ways of answering none: no such file, and a file of that name whose
+        content is another build's.
+        """
+        tree = make_decompile(tmp_path, name, ["a"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        before = json.dumps({"citations": {"Pug.Other:2": ["b"]}, "game_version": "old"})
+        snapshot.write_text(before)
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 1
+        assert snapshot.read_text() == before
+        assert str(tree) in capsys.readouterr().out
+
+    def test_a_line_past_the_end_is_not_captured(self, tmp_path, capsys):
+        """A mistyped line number has to keep failing instead of being recorded as `[]`."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
+        snapshot = tmp_path / "snap.json"
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert json.loads(snapshot.read_text())["citations"] == {"Pug.Other:2": ["b"]}
+        assert "Pug.Other:900  points past the end of the file; not captured" in (
+            capsys.readouterr().out
+        )
+        assert run_drift(tmp_path, tree, snapshot) == 1
+
+    @pytest.mark.parametrize(
+        "token", ["Pug.Other:Foo:Gone:1", "Pug.Other:900", "PugMod.Platform:2"]
+    )
+    def test_the_record_of_an_unresolved_citation_survives(self, tmp_path, capsys, token):
+        """Renamed member, shrunk file, missing assembly: the old text is all that is left.
+
+        The claim in the handbook was weighed against it, so whoever repairs the
+        citation needs it. Capture used to rebuild the snapshot from what
+        resolved and so deleted it.
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", f"`Pug.Other:2` and `{token}`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(json.dumps({"citations": {token: ["old text"]}}))
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert json.loads(snapshot.read_text())["citations"] == {
+            "Pug.Other:2": ["b"],
+            token: ["old text"],
+        }
+        assert "kept the earlier record of 1 citation(s)" in capsys.readouterr().out
+        # Kept, not confirmed: the next compare still names it.
+        assert run_drift(tmp_path, tree, snapshot) == 1
+        assert token in capsys.readouterr().out
+
+    def test_the_record_of_a_citation_nobody_writes_any_more_is_still_dropped(self, tmp_path):
+        """Keeping is for citations still in the handbook; cleaning up is what capture is for.
+
+        One citation is unresolved, so keeping and dropping are tested together.
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
+        snapshot = tmp_path / "snap.json"
+        records = {"Pug.Other:1": ["a"], "Pug.Other:2": ["b"], "Pug.Other:900": ["old"]}
+        snapshot.write_text(json.dumps({"citations": records}))
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert set(json.loads(snapshot.read_text())["citations"]) == {
+            "Pug.Other:2",
+            "Pug.Other:900",
+        }
+
+    def test_an_empty_record_is_not_kept(self, tmp_path, capsys):
+        """An `[]` says nothing, so it is not evidence to preserve.
+
+        Nor is it "no longer cited": the citation is still in the handbook.
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(json.dumps({"citations": {"Pug.Other:900": []}}))
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert set(json.loads(snapshot.read_text())["citations"]) == {"Pug.Other:2"}
+        assert "no longer cited" not in capsys.readouterr().out
+
+    def test_a_conflicted_snapshot_is_replaced_when_everything_resolves(self, tmp_path):
+        """Re-capturing is how a snapshot left conflicted by a rebase gets repaired."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text('<<<<<<< HEAD\n{"citations": {}}\n')
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert json.loads(snapshot.read_text())["citations"] == {"Pug.Other:2": ["b"]}
+
+    def test_a_conflicted_snapshot_is_refused_when_a_record_may_be_in_it(self, tmp_path, capsys):
+        """With a citation unresolved, the unreadable file may hold its only record."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
+        snapshot = tmp_path / "snap.json"
+        before = '<<<<<<< HEAD\n{"citations": {"Pug.Other:900": ["old text"]}}\n'
+        snapshot.write_text(before)
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 1
+        assert snapshot.read_text() == before
+        assert "Pug.Other:900" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            b'{"citations": {"Pug.Other:900": ["\xff"]}}',
+            b"[]",
+            b'{"game_version": "x"}',
+            b'{"citations": {}, "carried_over": []}',
+        ],
+    )
+    def test_a_snapshot_of_the_wrong_shape_counts_as_unreadable(self, tmp_path, capsys, content):
+        """Undecodable, a list, no `citations` key: none of them says "no earlier record"."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_bytes(content)
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 1
+        assert snapshot.read_bytes() == content
+        assert str(snapshot) in capsys.readouterr().out
+        # The compare has nothing to hold the handbook against either.
+        assert run_drift(tmp_path, tree, snapshot) == 1
+        assert str(snapshot) in capsys.readouterr().out
+
+    def test_kept_and_lost_records_are_told_apart(self, tmp_path, capsys):
+        """Each unresolved citation says what became of its record, whatever stopped it."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(
+            tmp_path, "one.md", "`Pug.Other:2`, `Pug.Other:800`, `Pug.Other:900`, `Gone.Dll:1`\n"
+        )
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(json.dumps({"citations": {"Pug.Other:900": ["old"]}}))
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        out = capsys.readouterr().out
+        assert "captured 1 citation(s)" in out
+        assert "kept the earlier record of 1 citation(s)" in out
+        assert "Pug.Other:800  points past the end of the file; not captured" in out
+        assert "Pug.Other:900  points past the end of the file; earlier record kept" in out
+        assert "Gone.Dll:1  not captured" in out
+
+    def test_a_kept_record_carries_the_build_it_was_read_from(self, tmp_path, capsys):
+        """The file's one `game_version` would claim the old text for the new build.
+
+        A decompile holding one assembly would capture that one's records, keep
+        all the others, and label them with its own version; a compare against
+        the older, complete tree would then certify them under that label.
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(
+            json.dumps({"citations": {"Pug.Other:900": ["old"]}, "game_version": "1.2.1.5-8be0"})
+        )
+
+        for version in ("1.3.0.6-6e73", "1.3.1.3-35bc"):
+            flags = ("--capture", "--game-version", version)
+            assert run_drift(tmp_path, tree, snapshot, *flags) == 0
+            document = json.loads(snapshot.read_text())
+            assert document["game_version"] == version
+            assert document["carried_over"] == {"Pug.Other:900": "1.2.1.5-8be0"}
+
+        capsys.readouterr()
+        run_drift(tmp_path, tree, snapshot)
+        out = capsys.readouterr().out
+        assert "1 record(s) in the snapshot were kept unresolved, read from 1.2.1.5-8be0" in out
+
+    def test_a_record_that_resolves_again_is_no_longer_marked(self, tmp_path, capsys):
+        """The mark goes with the reason for it, so a clean snapshot has no such key."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(
+            json.dumps(
+                {"citations": {"Pug.Other:2": ["b"]}, "carried_over": {"Pug.Other:2": "old"}}
+            )
+        )
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert set(json.loads(snapshot.read_text())) == {"citations", "game_version"}
+        assert "kept the earlier" not in capsys.readouterr().out
+
+    def test_a_capture_names_every_record_it_changes(self, tmp_path, capsys):
+        """Overwritten and dropped records are the damage itself, whatever caused it.
+
+        A wrong tree, a stale handbook as root, or drift nobody has read yet:
+        each replaced records while the run said how many it had captured and not
+        which.
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b", "c"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:1`, `Pug.Other:2`, `Pug.Other:3`\n")
+        snapshot = tmp_path / "snap.json"
+        records = {"Pug.Other:1": ["a"], "Pug.Other:2": ["was b"], "Pug.Other:9": ["uncited"]}
+        snapshot.write_text(json.dumps({"citations": records}))
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        out = capsys.readouterr().out
+        assert "1 record(s) overwritten, 1 dropped, 1 new" in out
+        assert "Pug.Other:3  new  now: c" in out
+        assert "Pug.Other:2  overwritten  was: was b  now: b" in out
+        assert "Pug.Other:9  dropped, no longer cited anywhere  was: uncited" in out
+        assert "Pug.Other:1  " not in out
+
+    @pytest.mark.parametrize("before", [None, "<<<<<<< HEAD\n"])
+    def test_a_capture_says_when_it_had_nothing_to_compare_with(self, tmp_path, capsys, before):
+        """No change reported and no comparison made have to read differently."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        if before is not None:
+            snapshot.write_text(before)
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        out = capsys.readouterr().out
+        assert "nothing was compared" in out
+        assert " new" not in out
+        # The file was just repaired, so the present tense would be false.
+        assert "cannot be read" not in out
+
+    def test_a_version_the_decompile_contradicts_is_refused(self, tmp_path, capsys):
+        """The checkout names its own build, so the flag need not be taken on trust."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        (tree / "README.md").write_text("# Core Keeper decompile — `1.3.0.6-6e73`\n")
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 1
+        assert not snapshot.exists()
+        assert "1.3.0.6-6e73" in capsys.readouterr().out
+
+        matching = ("--capture", "--game-version", "1.3.0.6-6e73")
+        assert run_drift(tmp_path, tree, snapshot, *matching) == 0
+        assert "unchecked" not in capsys.readouterr().out
+
+    def test_a_version_nothing_can_contradict_is_called_unchecked(self, tmp_path, capsys):
+        """A checkout without its README, as the oldest one here is, cannot confirm the flag."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+
+        assert run_drift(tmp_path, tree, tmp_path / "snap.json", *CAPTURE) == 0
+        assert "does not name its build, so that version is unchecked" in capsys.readouterr().out
+
+    def test_a_compare_names_the_build_it_read(self, tmp_path, capsys):
+        """Differing builds are normal after an update, and exactly what must not go unsaid."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        (tree / "README.md").write_text("# Core Keeper decompile — `1.3.0.6-6e73`\n")
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(
+            json.dumps({"citations": {"Pug.Other:2": ["b"]}, "game_version": "1.3.1.3-35bc"})
+        )
+
+        assert run_drift(tmp_path, tree, snapshot) == 0
+        out = capsys.readouterr().out
+        assert "1.3.1.3-35bc" in out
+        assert "1.3.0.6-6e73" in out
+
+    @pytest.mark.parametrize("flags", [CAPTURE, ()])
+    def test_a_run_names_the_handbook_it_read(self, tmp_path, capsys, flags):
+        """The root no longer follows the working directory, so the output has to say it.
+
+        Started from inside a worktree, the main checkout's script reads the
+        main checkout's handbook. An OK that does not say so reads as one about
+        the chapter just edited.
+        """
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(json.dumps({"citations": {"Pug.Other:2": ["b"]}}))
+
+        assert run_drift(tmp_path, tree, snapshot, *flags) == 0
+        assert str(tmp_path.resolve() / "docs" / "ck") in capsys.readouterr().out
+
+    def test_the_default_root_is_the_snapshots_own_repository(self, tmp_path, monkeypatch, capsys):
+        """The reported case itself: started in `utils/`, with no root named."""
+        assert mod.DEFAULT_SNAPSHOT.is_relative_to(mod.DEFAULT_ROOT)
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        elsewhere = tmp_path / "utils"
+        elsewhere.mkdir()
+        monkeypatch.setattr(mod, "DEFAULT_ROOT", tmp_path)
+        monkeypatch.chdir(elsewhere)
+
+        code = mod.main(["x", *CAPTURE, "--decompile", str(tree), "--snapshot", str(snapshot)])
+
+        assert code == 0
+        assert json.loads(snapshot.read_text())["citations"] == {"Pug.Other:2": ["b"]}

@@ -40,9 +40,9 @@ class TestFindSequence:
     def test_empty_needle_matches_nothing(self):
         """An empty needle matches nothing, rather than every position.
 
-        The empty needle is what a citation past the end of a file records;
-        matching it everywhere would relocate such a citation to line 1 with
-        unearned confidence.
+        An empty record says nothing about where its line went; matching it
+        everywhere would place such a citation wherever its neighbours moved
+        and call that found.
         """
         assert find_sequence(["a", "b"], []) == []
 

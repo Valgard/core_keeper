@@ -527,6 +527,24 @@ class TestRekey:
 
         assert after["game_version"] == "1.3.0.6-6e73"
 
+    def test_the_build_of_a_kept_record_moves_with_it(self):
+        """Left under the old key, the next capture would give the text a build it is not from."""
+        snapshot = {
+            "citations": {"Pug.Other:8": ["int x = 1;"]},
+            "game_version": "1.3.0.6-6e73",
+            "carried_over": {"Pug.Other:8": "1.2.1.5-8be0"},
+        }
+        rewrites = (mod.Rewrite("Pug.Other:8", "Pug.Other:Foo:Bar:3", 8, 1, True),)
+
+        moved, _, _ = mod.rekey_snapshot(snapshot, rewrites, {"Pug.Other:Foo:Bar:3"})
+        assert moved["carried_over"] == {"Pug.Other:Foo:Bar:3": "1.2.1.5-8be0"}
+
+        # Another chapter still writes the old form, so both keys need the mark.
+        both, _, _ = mod.rekey_snapshot(snapshot, rewrites, {"Pug.Other:8", "Pug.Other:Foo:Bar:3"})
+        assert both["carried_over"] == dict.fromkeys(
+            ("Pug.Other:8", "Pug.Other:Foo:Bar:3"), "1.2.1.5-8be0"
+        )
+
 
 class TestCitedTokens:
     """What the handbook still writes, which is what decides the pruning."""

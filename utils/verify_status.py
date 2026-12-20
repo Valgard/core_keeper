@@ -39,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from citation_notation import find
+from decompile_readme import build_of
 
 DEFAULT_DECOMPILE = Path.home() / "Projects/checkouts/CoreKeeperDecompile"
 DEFAULT_SNAPSHOT = Path(__file__).resolve().parent / "ck-citation-snapshot.json"
@@ -46,7 +47,6 @@ NOT_CHAPTERS = ("README.md", "index.md")
 
 SUBJECT = re.compile(r"^docs\(ck\): verify (?P<chapter>\S+?)(?:\.md)? against (?P<build>\S+)$")
 BUILD = re.compile(r"^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:-\w+)?$")
-README_HEADING = re.compile(r"^#\s.*`(\d+\.\d+\.\d+\.\d+-\w+)`", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -228,11 +228,9 @@ def latest_verifications(root):
 
 def current_build(decompile, snapshot):
     """The build the decompile checkout is of, else the one the citation snapshot was taken at."""
-    readme = Path(decompile) / "README.md"
-    if readme.is_file():
-        m = README_HEADING.search(readme.read_text())
-        if m:
-            return m[1], f"{readme} heading"
+    build = build_of(decompile)
+    if build:
+        return build, f"{Path(decompile) / 'README.md'} heading"
     if Path(snapshot).is_file():
         version = json.loads(Path(snapshot).read_text()).get("game_version")
         if version:

@@ -46,13 +46,13 @@ touched.** The version string is read as `major.minor.patch.hotfix`:
 - **Only the fourth part differs:** the verdict stands, except for the claims
   whose cited code the hotfix changed. For an anchored chapter
   `utils/check_citation_drift.py` names them on its own — a citation that no
-  longer resolves lost its member, and one that resolves to different text sits
-  on code that changed. For a chapter still carrying absolute lines,
-  `utils/relocate_citations.py` names them: every citation whose recorded line
-  text it cannot find again in the new decompile. Re-verify those claims, and
-  say plainly in the commit body what was not re-checked: a claim with no
-  citation, and one whose cited line survived while the code around it changed,
-  are both invisible to either report.
+  longer resolves has a member that is gone, shorter or ambiguous now, and one
+  that resolves to different text sits on code that changed. For a chapter still
+  carrying absolute lines, `utils/relocate_citations.py` names them: every
+  citation whose recorded line text it cannot find again in the new decompile.
+  Re-verify those claims, and say plainly in the commit body what was not
+  re-checked: a claim with no citation, and one whose cited line survived while
+  the code around it changed, are both invisible to either report.
 
 The reason for this boundary, and against treating an update as a mere prompt to
 re-read: two chapters were verified against 1.3.0.5 on 2026-10-08, after the 1.3
@@ -493,13 +493,14 @@ The version is not decoration. There is no register file: whether a chapter
 was examined is its commit history, and against which build is this line. A
 commit without it makes the chapter's state unreadable a year later.
 
-Write it in the exact-version-string shape the handbook itself already asks
-for, and for the same reason — not the bare four-part game version
-([`reverse-engineering.md`](../../../docs/ck/reverse-engineering.md#record-the-build-the-checkout-came-from), "record the build the checkout came
-from"). The shape is a four-part build plus a short hash, as in
-`1.2.1.5-8be0` — deliberately an old one here, so it cannot be mistaken for
-the value to use. Read the live value from `game_version` in
-`utils/ck-citation-snapshot.json`, or from the decompile checkout itself.
+Write it in the exact-version-string shape the handbook itself already asks for,
+and for the same reason — not the bare four-part game version
+([`reverse-engineering.md`](../../../docs/ck/reverse-engineering.md#record-the-build-the-checkout-came-from), "record the build the checkout came from"). The shape
+is a four-part build plus a short hash, as in `1.2.1.5-8be0` — deliberately an
+old one here, so it cannot be mistaken for the value to use. Read the live value
+from the heading of the decompile checkout's `README.md`; `game_version` in
+`utils/ck-citation-snapshot.json` names the build of the last capture, which
+after an update is still the old one.
 
 **Any citation inserted into `docs/ck/` needs that same snapshot updated, in
 the same commit** — a verification pass is not the only thing that adds one,
@@ -550,8 +551,10 @@ line any more, so the symbol stays valid and the line is recomputed on every
 run. What the tool still has to do is the chapters that are not anchored yet,
 and those six.
 **Capture only once nothing is left open:** a `--capture` run while cases are
-unresolved writes their wrong state in as the new truth, and the drift check
-then agrees with itself about something nobody checked.
+undecided writes their wrong state in as the new truth, and the drift check
+then agrees with itself about something nobody checked. The run lists the
+records it overwrites, drops or adds. A line there that this pass did not cause
+is such a case: restore the snapshot from git, settle it, capture again.
 
 That also bounds what a verification commit's version string promises. It says
 which build the chapter's *claims* were weighed against — relocating its

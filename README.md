@@ -428,9 +428,24 @@ whole handbook. It does not judge whether a statement is true, only whether
 the ground under it moved.
 
 ```bash
-uv run utils/check_citation_drift.py --capture   # record the current snapshot
-uv run utils/check_citation_drift.py              # compare against it
+uv run utils/check_citation_drift.py                                  # compare against it
+uv run utils/check_citation_drift.py --capture --game-version <build> # record a new one
 ```
+
+`<build>` is the one the decompile checkout names in its `README.md`. A capture
+that says otherwise is refused; where the checkout names none, the capture says
+that the version is unchecked. A run that finds no citation at all is refused
+too. Both modes read the handbook of the checkout the script is in, whatever the
+working directory, and name it.
+
+A capture lists the records it overwrites, drops or adds. A citation that does
+not resolve at the moment keeps the record it had, with the build that text was
+read from under `carried_over`, and the next comparison still reports the
+citation.
+
+For a snapshot a rebase left conflicted, take either side from git and capture
+again, so that the run can list what changes. Capturing straight over the
+conflict compares nothing, and is refused while a citation does not resolve.
 
 Neither mode is wired into `pre-commit`: capturing is a deliberate act after
 verifying a citation, not something a routine commit should trigger. Run the

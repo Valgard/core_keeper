@@ -233,7 +233,8 @@ def structural_problems(path, decompile):
                         number,
                         f"`{token}`",
                         "does not resolve",
-                        "the member was renamed or removed, or the form names more than one",
+                        "the class or member is gone, shorter than the cited line, "
+                        "or no longer named unambiguously",
                     )
                 )
                 continue

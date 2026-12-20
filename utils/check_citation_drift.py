@@ -14,7 +14,9 @@ whose line still reads the same is not thereby correct; it is merely unchanged.
 
 Two modes: --capture writes the snapshot, the default compares against it.
 Capture deliberately requires a flag, so a drift run can never silently record
-the drift as the new truth.
+the drift as the new truth, and it lists the records it overwrites, drops or
+adds -- or says that it had no readable snapshot to compare with. A citation
+that does not resolve at the moment keeps the record it had.
 
 What it resolves a citation against, in order of attempt: a plain assembly
 name in the client decompile (`Pug.Other:441234`); the same shape prefixed
@@ -30,6 +32,9 @@ Usage:
     uv run utils/check_citation_drift.py --capture --game-version VERSION \
         [--decompile PATH] [repo-root]
     uv run utils/check_citation_drift.py [--decompile PATH] [repo-root]
+
+`repo-root` defaults to the repository this script and its snapshot are in, not
+to the working directory.
 """
 
 import argparse
@@ -43,7 +48,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from citation_notation import ASSEMBLY
 from citation_notation import find
+from citation_notation import parse
 from citation_notation import tier
+from decompile_readme import build_of
 
 # An absolute-tier citation, `Assembly:N` or `Assembly:N-M`, and nothing else:
 # an anchored citation has a name field between the assembly and the line, so
@@ -115,12 +122,20 @@ def _lines_of(path):
 
 
 def _stripped_lines(path, first, last):
-    """Read lines first..last from path, stripped.
+    """Read lines first..last from path, stripped, or None if the file ends before `last`.
 
     The shared tail of every resolution path below, once each has found which
     file to read.
+
+    None rather than the slice, which is `[]` past the end and a shortened list
+    for a range running over it. Either one is a value a capture can record, and
+    a recorded value compares equal to itself on every later run -- so a
+    mistyped line number would be confirmed forever. Only an absolute citation
+    gets here with such a span: `locate` refuses an offset that leaves its
+    element.
     """
-    return [line.strip() for line in _lines_of(path)[first - 1 : last]]
+    lines = _lines_of(path)
+    return [line.strip() for line in lines[first - 1 : last]] if last <= len(lines) else None
 
 
 def source_for(assembly, decompile):
@@ -221,9 +236,10 @@ def resolve_citation(citation, decompile, structures=None):
     one: the two tests that assert `_parse` actually ran go red, and the four
     that check only the returned Structure stay green.
 
-    None is the outcome absolute line numbers cannot produce and the reason for
-    the whole change: a renamed or removed member stops resolving and says so,
-    where a line number goes on pointing at whatever moved into its place.
+    None is the reason for the whole change: a renamed or removed member stops
+    resolving and says so, where a line number goes on pointing at whatever
+    moved into its place. A bare line number yields it only where there is no
+    such line: past the end of the file, or in an assembly that has no file.
 
     An absolute-tier citation reads its lines directly and needs no structure at
     all, which is what keeps the escape hatch and every unmigrated chapter
@@ -288,9 +304,10 @@ def collect(root, decompile):
                 # Two ways a citation can fail to resolve, and they are not the
                 # same thing. A name the decompile has no file for is a broken
                 # citation and goes in `problems`, as it always has. A file that
-                # exists but no longer holds the named symbol is the new third
-                # outcome: it belongs in the corpus as None, so that compare()
-                # can tell "stopped resolving" from "never recorded".
+                # exists but no longer holds the named symbol, or the cited
+                # line, is the third outcome: it belongs in the corpus as None,
+                # so that compare() can tell "stopped resolving" from "never
+                # recorded".
                 source = source_for(citation.assembly, decompile)
                 if source is None:
                     problems.append(f"{chapter.name}:{number}  {token}  no decompiled assembly")
@@ -298,8 +315,8 @@ def collect(root, decompile):
                 if source.suffix != ".cs" and tier(citation) != "absolute":
                     # A member or type anchor into a file that has no elements
                     # to name. Reported here rather than as a `None` in the
-                    # corpus, because `compare` would then call it a rename --
-                    # a cause this file cannot have, on a gate that blocks.
+                    # corpus, because `compare` would then name a class or
+                    # member that is gone, which this file never had.
                     problems.append(
                         f"{chapter.name}:{number}  {token}  "
                         f"{citation.assembly} is not C#, so it has no elements to name"
@@ -309,17 +326,95 @@ def collect(root, decompile):
     return corpus, sorted(problems), seen
 
 
+def why_unresolved(key):
+    """What a citation that names a known file but no text in it has run into.
+
+    A bare line number can only have run off the end of the file. A symbol
+    anchor has three ways to fail and `locate` answers all of them with the same
+    None, so the message lists them rather than picking one: naming the rename
+    alone was wrong for the members an update had merely made shorter.
+    """
+    if tier(parse(key)) == "absolute":
+        return "points past the end of the file"
+    return (
+        "no longer resolves — the class or member is gone, shorter than the cited line, "
+        "or no longer named unambiguously"
+    )
+
+
+def read_snapshot(snapshot_file):
+    """The snapshot document, or ValueError for anything that is not one.
+
+    Includes valid JSON of another shape. Read leniently, a file without its
+    `citations` key says "no earlier record", which is how a capture would lose
+    one it could not see.
+    """
+    document = json.loads(snapshot_file.read_text())
+    if not isinstance(document, dict) or not isinstance(document.get("citations"), dict):
+        raise ValueError("it holds no `citations` object")
+    if not isinstance(document.get("carried_over", {}), dict):
+        raise ValueError("its `carried_over` is not an object")
+    return document
+
+
+def carry_over(keys, earlier):
+    """The records `earlier` has for `keys`, and the build each was read from.
+
+    `--capture` rebuilds the snapshot from what resolves now, and the record of
+    a citation that does not says what its line used to say, which is what the
+    sentence in the handbook was weighed against. So it is kept, and the
+    comparison goes on reporting the citation regardless.
+
+    The build has to travel with it. The snapshot has one `game_version`, and
+    under that alone a kept record would be certified for a build it was never
+    read from. A record kept before has its build in `carried_over` already.
+
+    An empty record is not kept: it is evidence of nothing.
+    """
+    kept = {key: earlier["citations"][key] for key in keys if earlier["citations"].get(key)}
+    version = earlier.get("game_version") or "unknown"
+    builds = earlier.get("carried_over", {})
+    return kept, {key: builds.get(key, version) for key in kept}
+
+
+def changes(earlier, records, cited):
+    """The records that writing `records` overwrites, drops and adds, one line each.
+
+    A wrong decompile, a handbook from another checkout and drift nobody has
+    read yet all do their damage here, and none of them looks unusual from
+    inside the run. So it is reported at the result rather than guessed at from
+    the cause. A new record is the one moment its text can still be read against
+    the sentence citing it: from then on the comparison only confirms it.
+    """
+    overwritten = [
+        f"{key}  overwritten  was: {render(lines)}  now: {render(records[key])}"
+        for key, lines in sorted(earlier.items())
+        if key in records and records[key] != lines
+    ]
+    dropped = [
+        f"{key}  dropped, no longer cited anywhere  was: {render(lines)}"
+        for key, lines in sorted(earlier.items())
+        if key not in cited
+    ]
+    added = [
+        f"{key}  new  now: {render(lines)}"
+        for key, lines in sorted(records.items())
+        if key not in earlier
+    ]
+    return overwritten, dropped, added
+
+
 def render(lines):
-    """One readable form for a resolved citation, including the empty case."""
+    """One readable form for a record, including an empty one from an old snapshot."""
     return " / ".join(lines) if lines else "(past end of file)"
 
 
 def compare(corpus, snapshot, cited):
-    """Report drift between the corpus and the snapshot, in three distinct shapes.
+    """Report drift between the corpus and the snapshot, in four distinct shapes.
 
-    A citation whose recorded line text no longer matches what is there now, a
-    citation the snapshot has never seen, and a snapshot entry for a citation
-    that has genuinely dropped out of the handbook.
+    A citation that does not resolve, one whose recorded line text no longer
+    matches what is there now, one the snapshot has never seen, and a snapshot
+    entry for a citation that has genuinely dropped out of the handbook.
 
     That last shape is judged against `cited` — every citation key collect()
     saw, resolvable or not — rather than against `corpus`. A citation whose
@@ -331,12 +426,13 @@ def compare(corpus, snapshot, cited):
     problems = []
     for key, lines in corpus.items():
         if lines is None:
-            # The outcome that does not exist under absolute line numbers.
             # Deliberately not "not in the snapshot": the two prescribe
             # opposite actions, and reporting a rename as a missing capture
             # would invite writing the vanished symbol in as though it were
-            # fine.
-            problems.append(f"{key}  no longer resolves — the class or member was renamed")
+            # fine. The recorded text goes with it, because it is what whoever
+            # repairs the citation has to look for.
+            was = f"  was: {render(snapshot[key])}" if snapshot.get(key) else ""
+            problems.append(f"{key}  {why_unresolved(key)}{was}")
         elif key not in snapshot:
             problems.append(f"{key}  not in the snapshot — run --capture")
         elif snapshot[key] != lines:
@@ -347,19 +443,26 @@ def compare(corpus, snapshot, cited):
 
 DEFAULT_DECOMPILE = Path.home() / "Projects/checkouts/CoreKeeperDecompile"
 DEFAULT_SNAPSHOT = Path(__file__).resolve().parent / "ck-citation-snapshot.json"
+# From the script, like the snapshot: taken from the working directory instead,
+# the two could belong to different checkouts, and a capture then rewrote one
+# checkout's records from the other's handbook.
+DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def main(argv):
     """Parse args and run the capture or compare mode the module docstring describes.
 
-    The exit code tracks whether the requested action could run, not whether it
-    found drift: a missing decompile tree or a missing snapshot is 1, and so is
-    a compare that turns up problems — but a capture always returns 0, even when
-    it leaves unresolved citations behind. Those are a handbook defect to fix,
-    not a reason to refuse recording what did resolve.
+    Both modes return 1 when they could not look: no decompile tree, no citation
+    found, and for a compare no readable snapshot. A compare also returns 1 when
+    it turns up problems. A capture that ran returns 0 even when it leaves
+    unresolved citations behind: those are a handbook defect to fix, not a
+    reason to refuse recording what did resolve. It refuses, writing nothing,
+    when the decompile is the wrong one -- it contradicts the game version, or no
+    citation resolves in it -- and when the snapshot cannot be read and may hold
+    the last record of a citation.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.add_argument("root", nargs="?", default=".")
+    parser.add_argument("root", nargs="?", default=str(DEFAULT_ROOT))
     parser.add_argument("--capture", action="store_true", help="record, do not compare")
     parser.add_argument(
         "--game-version",
@@ -378,44 +481,40 @@ def main(argv):
     if not decompile.is_dir():
         print(f"decompile tree not found: {decompile}")
         return 1
+    build = build_of(decompile)
+    if args.capture and build and build != args.game_version:
+        print(
+            f"--game-version {args.game_version}, but {decompile} is of {build} — nothing captured"
+        )
+        return 1
 
+    # Named in every outcome: the root does not follow the working directory, so
+    # the main checkout's script started inside a worktree reads the main
+    # checkout's handbook, and an OK has to say which one it is about.
+    handbook = Path(args.root).resolve() / "docs" / "ck"
     corpus, problems, cited = collect(Path(args.root), decompile)
+    if not cited:
+        # Zero here means "not looked at", never "the handbook cites nothing".
+        # Let through, a capture empties the snapshot and exits 0, and the
+        # compare after it prints "OK — 0 citation(s)". `anchor_citations`
+        # refuses an empty census on its own write path for the same reason.
+        print(f"no citation found in {handbook} — is this the repository root?")
+        return 1
 
     if args.capture:
-        # A citation that does not resolve is left out rather than recorded as
-        # null. Written in, it would compare equal to itself on every later run
-        # and so be confirmed forever -- the snapshot records what a line says,
-        # and "nothing" is not something a line can say. They are reported
-        # below with the rest.
-        resolved = {key: lines for key, lines in corpus.items() if lines is not None}
-        problems += [
-            f"{key}  no longer resolves — not captured" for key in corpus if corpus[key] is None
-        ]
-        Path(args.snapshot).write_text(
-            json.dumps(
-                {"citations": resolved, "game_version": args.game_version},
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        )
-        print(
-            f"captured {len(resolved)} citation(s) at game version "
-            f"{args.game_version} to {args.snapshot}"
-        )
-        # Unresolvable citations are still reported, but capture succeeds: they
-        # are a handbook defect to fix, not a reason to refuse to record what
-        # did resolve.
-        for problem in problems:
-            print(f"  {problem}")
-        return 0
+        return capture(args, handbook, decompile, build, corpus, problems, cited)
 
     snapshot_file = Path(args.snapshot)
     if not snapshot_file.is_file():
         print(f"no snapshot at {snapshot_file} — run with --capture first")
         return 1
-    snapshot_data = json.loads(snapshot_file.read_text())
-    game_version = snapshot_data.get("game_version")
+    try:
+        document = read_snapshot(snapshot_file)
+    except ValueError as problem:
+        print(f"{snapshot_file} cannot be read ({problem}) — restore it, or --capture anew")
+        return 1
+    snapshot = document["citations"]
+    game_version = document.get("game_version")
     if game_version:
         print(f"comparing against snapshot captured at game version {game_version}")
     else:
@@ -425,7 +524,19 @@ def main(argv):
             "snapshot has no recorded game version "
             "(captured before --game-version was required) — recapture to add one"
         )
-    problems += compare(corpus, snapshot_data["citations"], cited)
+    # Said, not refused: the two differ after every update, which is when this
+    # gets run. Left unsaid, an OK against the tree of the old build reads as
+    # one about the new.
+    print(
+        f"reading {handbook} against {decompile}, which is of {build or 'a build it does not name'}"
+    )
+    carried = {k: v for k, v in document.get("carried_over", {}).items() if k in snapshot}
+    if carried:
+        print(
+            f"{len(carried)} record(s) in the snapshot were kept unresolved, "
+            f"read from {', '.join(sorted(set(carried.values())))}"
+        )
+    problems += compare(corpus, snapshot, cited)
 
     if problems:
         print(f"{len(problems)} problem(s):")
@@ -433,6 +544,79 @@ def main(argv):
             print(f"  {problem}")
         return 1
     print(f"OK — {len(corpus)} citation(s), every cited line unchanged")
+    return 0
+
+
+def capture(args, handbook, decompile, build, corpus, problems, cited):
+    """Write what resolves now into the snapshot, and say what that does to the old one.
+
+    Only what resolves is recorded anew. A citation that does not keeps the
+    record it had (`carry_over`) or gets none: the snapshot records what a line
+    says, and null is not something a line can say.
+    """
+    snapshot_file = Path(args.snapshot)
+    resolved = {key: lines for key, lines in corpus.items() if lines is not None}
+    unresolved = sorted(cited - resolved.keys())
+    if not resolved:
+        # The other silent zero: chapters were read and the decompile answered
+        # none of them.
+        print(f"none of {len(cited)} citation(s) resolves in {decompile} — wrong decompile?")
+        return 1
+
+    earlier, fault = {"citations": {}}, None
+    if not snapshot_file.is_file():
+        fault = f"there was no snapshot at {snapshot_file}"
+    else:
+        try:
+            earlier = read_snapshot(snapshot_file)
+        except ValueError as problem:
+            fault = f"the snapshot it replaced could not be read ({problem})"
+            if unresolved:
+                # With everything resolving it may be replaced, which is how a
+                # snapshot left conflicted by a rebase is repaired. Here it may
+                # hold the last record of a citation.
+                print(
+                    f"{snapshot_file} cannot be read ({problem}), and it may hold the last "
+                    f"record of {len(unresolved)} citation(s) that do not resolve now — "
+                    "restore it or fix them first:"
+                )
+                for key in unresolved:
+                    print(f"  {key}")
+                return 1
+
+    kept, builds = carry_over(unresolved, earlier)
+    records = {**resolved, **kept}
+    overwritten, dropped, added = (
+        ([], [], []) if fault else changes(earlier["citations"], records, cited)
+    )
+    document = {"citations": records, "game_version": args.game_version}
+    if kept:
+        document["carried_over"] = builds
+    snapshot_file.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+
+    print(
+        f"captured {len(resolved)} citation(s) of {handbook} "
+        f"at game version {args.game_version} to {snapshot_file}"
+    )
+    if not build:
+        print(f"{decompile} does not name its build, so that version is unchecked")
+    if fault:
+        print(f"{fault}, so nothing was compared")
+    if kept:
+        print(f"kept the earlier record of {len(kept)} citation(s) that do not resolve now")
+    if overwritten or dropped or added:
+        print(
+            f"{len(overwritten)} record(s) overwritten, {len(dropped)} dropped, {len(added)} new:"
+        )
+    for line in overwritten + dropped + added:
+        print(f"  {line}")
+    for problem in problems:
+        print(f"  {problem}")
+    for key in unresolved:
+        fate = "earlier record kept" if key in kept else "not captured"
+        # Without a decompiled file there is no cause to add: `problems` has it.
+        why = f"{why_unresolved(key)}; " if key in corpus else ""
+        print(f"  {key}  {why}{fate}")
     return 0
 
 

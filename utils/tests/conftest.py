@@ -155,7 +155,7 @@ def _absolute_lines(decompile):
 
 @pytest.fixture(scope="session")
 def unresolved(decompile):
-    """Every citation in `docs/ck/` that no longer resolves to a line.
+    """Every anchored citation in `docs/ck/` that no longer resolves to a line.
 
     Empty today, and a test asserts that rather than leaving it implied --
     the corpus fixtures drop these, and a drop nobody counts is how a suite

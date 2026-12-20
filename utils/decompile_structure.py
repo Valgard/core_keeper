@@ -32,7 +32,6 @@ import contextlib
 import hashlib
 import json
 import os
-import re
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
@@ -43,6 +42,7 @@ import tree_sitter
 import tree_sitter_c_sharp
 from citation_notation import Citation
 from citation_notation import tier
+from decompile_readme import build_of
 
 # Nodes that declare a type. A line inside one of these but inside no member of
 # it is still anchorable -- that is the type tier, 56 citations today.
@@ -347,11 +347,6 @@ DEFAULT_CACHE_DIR = Path.home() / ".cache" / "ck-decompile-structure"
 # resolved to the escape hatch instead of their member.
 CACHE_FORMAT = 3
 
-# The decompile README's title carries the build it was taken from. Duplicated
-# from `verify_status` rather than imported: that is a command-line tool, and a
-# library reaching into one inverts the dependency for the sake of one regex.
-_BUILD_HEADING = re.compile(r"^#\s.*`(\d+\.\d+\.\d+\.\d+-\w+)`", re.MULTILINE)
-
 
 def _cache_dir(explicit):
     """Where entries live: the argument, else `CK_STRUCTURE_CACHE`, else the default."""
@@ -371,13 +366,7 @@ def _build_identity(path):
     build. That costs nothing -- the field is diagnostic and never compared --
     and widening the search would start finding other projects' READMEs.
     """
-    for parent in path.parents[:3]:
-        readme = parent / "README.md"
-        if readme.is_file():
-            match = _BUILD_HEADING.search(readme.read_text(errors="replace"))
-            if match:
-                return match[1]
-    return None
+    return next(filter(None, map(build_of, path.parents[:3])), None)
 
 
 def _entry_for(directory, path):

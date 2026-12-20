@@ -271,7 +271,10 @@ def main():
         for chapter in sorted((Path(args.root) / "docs" / "ck").glob("*.md")):
             total += rewrite_chapter(chapter, mapping)
         print(f"rewrote {total} citation(s) across docs/ck/")
-        print("Re-run check_citation_drift.py --capture once the rest is settled.")
+        print(
+            "Re-run check_citation_drift.py --capture --game-version <build> "
+            "once the rest is settled."
+        )
     elif moved:
         print(f"{len(moved)} citation(s) can be renumbered mechanically — pass --apply.")
 

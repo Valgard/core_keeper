@@ -177,7 +177,7 @@ def test_the_drift_checker_resolves_every_citation_describe_writes(generated, de
 
     The style checker only has to accept the form; the drift checker has to
     resolve it back to the line it came from. A citation that passes the first
-    and fails the second would be reported as a renamed member on every run.
+    and fails the second would be reported as unresolved on every run.
     """
     _, written = generated
     structures = {}  # one decode per assembly; without it this took 95 s
