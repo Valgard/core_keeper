@@ -7,9 +7,12 @@ builds a throwaway repository, because reading the commit history is where a
 wrong `--grep` or a stray `.md` in a subject line would go unnoticed.
 """
 
+import json
+import shlex
 import subprocess
 
 import pytest
+import verify_status as mod
 from verify_status import Verification
 from verify_status import changed_words
 from verify_status import classify
@@ -373,3 +376,134 @@ class TestChangedWords:
 
         found = latest_verifications(repo)["a"]
         assert (found.added, found.deleted) == (0, 0)
+
+
+class TestMain:
+    """What a run says about itself, because nobody checks a report against anything.
+
+    It writes nothing, so a run that looked in the wrong place leaves no trace
+    but its output: that has to name the handbook, and must not read as a status
+    when there was none to report.
+    """
+
+    BUILD = "1.3.1.3-35bc"
+
+    @pytest.fixture
+    def repo(self, tmp_path):
+        """A repository with a verified chapter, and a `utils/` to start the tool in."""
+        repo = tmp_path / "repo"
+        (repo / "utils").mkdir(parents=True)
+        _git(repo, "init", "-q")
+        _git(repo, "config", "user.name", "t")
+        _git(repo, "config", "user.email", "t@example.invalid")
+        _git(repo, "config", "commit.gpgsign", "false")
+        _commit(repo, "docs/ck/one.md", "text\n", f"docs(ck): verify one against {self.BUILD}")
+        return repo
+
+    def test_it_names_the_handbook_it_read(self, repo, capsys):
+        """From inside a worktree, the main checkout's script reports on the main checkout."""
+        assert mod.main([str(repo), "--build", self.BUILD]) == 0
+        out = capsys.readouterr().out
+        assert str(repo.resolve() / "docs" / "ck") in out
+        assert "verified    one" in out
+
+    def test_a_root_without_chapters_is_refused(self, repo, capsys):
+        """The history is found from any directory of the repository, the chapters are not.
+
+        Started in `utils/`, it called every verified chapter a possible typo,
+        listed none, and exited 0.
+        """
+        assert mod.main([str(repo / "utils"), "--build", self.BUILD]) == 1
+        out = capsys.readouterr().out
+        assert str(repo.resolve() / "utils" / "docs" / "ck") in out
+        assert "typo" not in out
+
+    def test_a_handbook_nobody_verified_is_reported(self, repo, capsys):
+        """No verification is an answer, unlike no chapter."""
+        (repo / "docs" / "ck" / "one.md").rename(repo / "docs" / "ck" / "two.md")
+
+        assert mod.main([str(repo), "--build", self.BUILD]) == 0
+        out = capsys.readouterr().out
+        assert "unverified  two  never verified" in out
+        assert "names 'one', not a chapter" in out
+
+    def test_the_default_root_is_the_scripts_own_repository(self, repo, monkeypatch, capsys):
+        """Not the working directory, as in check_citation_drift and relocate_citations."""
+        monkeypatch.setattr(mod, "DEFAULT_ROOT", repo, raising=False)
+        monkeypatch.chdir(repo / "utils")
+
+        assert mod.main(["--build", self.BUILD]) == 0
+        assert "verified    one" in capsys.readouterr().out
+
+    def test_the_fallback_build_is_the_one_of_the_same_checkout(self, repo, tmp_path, capsys):
+        """Taken from the script's own snapshot, it would judge one checkout by another's build."""
+        snapshot = repo / "utils" / "ck-citation-snapshot.json"
+        snapshot.write_text(json.dumps({"citations": {}, "game_version": "1.0.0.0-dead"}))
+
+        assert mod.main([str(repo), "--decompile", str(tmp_path / "none")]) == 0
+        out = capsys.readouterr().out
+        assert "current build 1.0.0.0-dead" in out
+        assert "unverified  one" in out
+
+    def test_an_unknown_build_is_no_report(self, repo, tmp_path, capsys):
+        """Nothing was judged, so it is not a success, and it says where it looked."""
+        assert mod.main([str(repo), "--decompile", str(tmp_path / "none")]) == 1
+        out = capsys.readouterr().out
+        assert "current build unknown" in out
+        assert str(tmp_path / "none") in out
+        assert str(repo.resolve() / "utils" / "ck-citation-snapshot.json") in out
+
+    def test_the_diff_it_advises_works_from_anywhere(self, repo, tmp_path, capsys):
+        """In another directory a bare `git diff` prints nothing, which reads as no change."""
+        (repo / "docs" / "ck" / "one.md").write_text("text and more\n")
+
+        assert mod.main([str(repo), "--build", self.BUILD]) == 0
+        out = capsys.readouterr().out
+        command = next(line for line in out.splitlines() if "git -C" in line)
+        command = command.partition("unverified hunks: ")[2]
+        command = command.replace("<commit>", "HEAD").replace("<chapter>", "one")
+        shown = subprocess.run(shlex.split(command), cwd=tmp_path, capture_output=True, text=True)
+        assert "+text and more" in shown.stdout
+
+    def test_a_subject_it_cannot_read_is_named(self, repo, capsys):
+        """Subjects are typed by hand, and a pass that is not counted looks like none."""
+        subject = f"docs(ck): verify two against {self.BUILD} (second pass)"
+        _commit(repo, "docs/ck/two.md", "text\n", subject)
+
+        assert mod.main([str(repo), "--build", self.BUILD]) == 0
+        out = capsys.readouterr().out
+        assert f"was not counted: {subject}" in out
+        assert out.count("was not counted") == 1
+
+    def test_a_history_without_any_verification_is_named(self, tmp_path, capsys):
+        """Every chapter "never verified" is also what a history of something else gives."""
+        _git(tmp_path, "init", "-q")
+        chapter = tmp_path / "docs" / "ck" / "one.md"
+        chapter.parent.mkdir(parents=True)
+        chapter.write_text("text\n")
+        _git(tmp_path, "config", "user.name", "t")
+        _git(tmp_path, "config", "user.email", "t@example.invalid")
+        _git(tmp_path, "config", "commit.gpgsign", "false")
+        _commit(tmp_path, "docs/ck/one.md", "text\n", "docs(ck): add one")
+
+        assert mod.main([str(tmp_path), "--build", self.BUILD]) == 0
+        assert "no verification commit in the history" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("kind", ["extended", "perl", "fixed"])
+    def test_the_users_grep_setting_does_not_hide_the_commits(self, repo, capsys, kind):
+        """`grep.patternType` would read the parentheses of the pattern as a group."""
+        _git(repo, "config", "grep.patternType", kind)
+
+        assert mod.main([str(repo), "--build", self.BUILD]) == 0
+        assert "verified    one" in capsys.readouterr().out
+
+    def test_a_handbook_without_history_is_refused(self, tmp_path, capsys):
+        """An exported tree has the chapters and not the commits that verified them."""
+        chapter = tmp_path / "docs" / "ck" / "one.md"
+        chapter.parent.mkdir(parents=True)
+        chapter.write_text("text\n")
+
+        assert mod.main([str(tmp_path), "--build", self.BUILD]) == 1
+        out = capsys.readouterr().out
+        assert f"cannot read the history of {tmp_path.resolve()}" in out
+        assert ".git" in out  # git's own reason, which it words in the user's language

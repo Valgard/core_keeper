@@ -460,9 +460,10 @@ comparison after a game update and before trusting `docs/ck/` again.
 
 `uv run utils/verify_status.py` lists every `docs/ck/` chapter as verified,
 partial, hotfix-pending or unverified. It reads each chapter's newest
-`docs(ck): verify <chapter> against <build>` commit, counts the lines changed
+`docs(ck): verify <chapter> against <build>` commit, counts the words changed
 since (uncommitted ones too), and compares that build with the decompile
-checkout's. The rule it applies, and why a minor update voids a verdict while a
+checkout's. It reports on the checkout the script is in, whatever the working
+directory, and names it. The rule it applies, and why a minor update voids a verdict while a
 hotfix does not, is the `ck-verify-chapter` skill's.
 
 ## Mod source lookup

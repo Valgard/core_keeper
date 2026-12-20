@@ -5,8 +5,8 @@ The ck-verify-chapter skill keeps no register file: a chapter's verification
 state is its newest `docs(ck): verify <chapter> against <build>` commit. Such a
 commit vouches for two things together, and this script checks both:
 
-- **the text as of that commit.** Any line changed since -- committed or not --
-  was never seen by the pass. One changed line makes a chapter partial; there
+- **the text as of that commit.** Any word changed since -- committed or not --
+  was never seen by the pass. One changed word makes a chapter partial; there
   is no threshold.
 - **the build in its subject line.** If its first three parts differ from the
   current build, the verdict is void even with not one line changed. If only
@@ -24,13 +24,19 @@ Usage:
     uv run utils/verify_status.py                   # every chapter
     uv run utils/verify_status.py --build 1.3.0.5-cb48
 
-Always exits 0 -- this is a report, not a gate.
+The repository is the one this script is in unless another is named, and the
+snapshot is that repository's. The output names the handbook it read.
+
+Exits 0 whatever state the chapters are in -- this is a report, not a gate. It
+exits 1 when there is no report: no chapters, no history to read, or no build to
+judge them by.
 """
 
 import argparse
 import difflib
 import json
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -38,13 +44,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from check_citation_drift import DEFAULT_DECOMPILE
+from check_citation_drift import DEFAULT_ROOT
+from check_citation_drift import DEFAULT_SNAPSHOT
 from citation_notation import find
 from decompile_readme import build_of
 
-DEFAULT_DECOMPILE = Path.home() / "Projects/checkouts/CoreKeeperDecompile"
-DEFAULT_SNAPSHOT = Path(__file__).resolve().parent / "ck-citation-snapshot.json"
 NOT_CHAPTERS = ("README.md", "index.md")
 
+PREFIX = "docs(ck): verify "
 SUBJECT = re.compile(r"^docs\(ck\): verify (?P<chapter>\S+?)(?:\.md)? against (?P<build>\S+)$")
 BUILD = re.compile(r"^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:-\w+)?$")
 
@@ -210,12 +218,21 @@ def changed_words(root, commit, chapter):
     return (added, deleted)
 
 
+def verification_log(root):
+    """(commit, subject) of every commit whose subject begins like a verification's, newest first.
+
+    `--basic-regexp` because the pattern has parentheses in it, and a user's
+    `grep.patternType` would otherwise decide whether they are a group.
+    """
+    log = _git(root, "log", "--basic-regexp", "--format=%h%x00%s", f"--grep=^{PREFIX}")
+    entries = [line.split("\0", 1) for line in log.splitlines()]
+    return [(commit, subject) for commit, subject in entries if subject.startswith(PREFIX)]
+
+
 def latest_verifications(root):
     """{chapter: Verification} for every chapter with a verification commit, newest one each."""
     found = {}
-    log = _git(root, "log", "--format=%h%x00%s", "--grep=^docs(ck): verify ")
-    for line in log.splitlines():
-        commit, _, subject = line.partition("\0")
+    for commit, subject in verification_log(root):
         parsed = parse_subject(subject)
         if not parsed or parsed[0] in found:
             continue
@@ -241,36 +258,51 @@ def current_build(decompile, snapshot):
 def main(argv=None):
     """Print one line per chapter: state, name, and why."""
     ap = argparse.ArgumentParser(description=(__doc__ or "").partition("\n\n")[0])
-    ap.add_argument("root", nargs="?", default=".")
+    ap.add_argument("root", nargs="?", default=str(DEFAULT_ROOT))
     ap.add_argument(
         "--build", help="current build, e.g. 1.3.0.5-cb48 (default: read from the decompile)"
     )
     ap.add_argument("--decompile", default=str(DEFAULT_DECOMPILE))
-    ap.add_argument("--snapshot", default=str(DEFAULT_SNAPSHOT))
+    ap.add_argument("--snapshot", help="default: the one in the repository's utils/")
     args = ap.parse_args(argv)
 
-    root = Path(args.root)
-    build, source = (
-        (args.build, "--build")
-        if args.build
-        else current_build(Path(args.decompile).expanduser(), args.snapshot)
-    )
+    root = Path(args.root).resolve()
+    handbook = root / "docs" / "ck"
+    chapters = sorted(p.stem for p in handbook.glob("*.md") if p.name not in NOT_CHAPTERS)
+    if not chapters:
+        # Before the history is asked: git finds that from any directory of the
+        # repository, so every verified chapter would be listed as a typo.
+        print(f"no chapter found in {handbook} — is this the repository root?")
+        return 1
+
+    snapshot = args.snapshot or root / "utils" / DEFAULT_SNAPSHOT.name
+    decompile = Path(args.decompile).expanduser()
+    build, source = (args.build, "--build") if args.build else current_build(decompile, snapshot)
     if not build:
         print(
-            "current build unknown: no decompile README and no snapshot game_version; pass --build"
+            f"current build unknown for {handbook}: {decompile} has no README naming one "
+            f"and {snapshot} no game_version; pass --build"
         )
-        return 0
+        return 1
+    try:
+        log = verification_log(root)
+        verifications = latest_verifications(root)
+    except subprocess.CalledProcessError as problem:
+        print(f"cannot read the history of {root}: {problem.stderr.strip() or problem}")
+        return 1
+    print(f"reading {handbook}")
     print(f"current build {build} (from {source})\n")
 
-    verifications = latest_verifications(root)
-    chapters = sorted(
-        p.stem for p in (root / "docs" / "ck").glob("*.md") if p.name not in NOT_CHAPTERS
-    )
+    if not verifications:
+        print(f"note: no verification commit in the history of {root}")
+    for commit, subject in log:
+        if not parse_subject(subject):
+            print(f"note: {commit} reads like a verification and was not counted: {subject}")
     for name in sorted(set(verifications) - set(chapters)):
         print(f"note: verification commit names {name!r}, not a chapter (renamed, or a typo?)")
 
     statuses = {name: classify(verifications.get(name), build) for name in chapters}
-    width = max(map(len, chapters), default=0)
+    width = max(map(len, chapters))
     for state in ("verified", "hotfix", "partial", "unverified"):
         for name in chapters:
             if statuses[name].state == state:
@@ -288,7 +320,8 @@ def main(argv=None):
         # are folded away rather than one -- renumbered or re-anchored
         # citations, and the rewrap that anchoring forces, in which no word
         # moves at all.
-        print("\nunverified hunks: git diff <commit> -- docs/ck/<chapter>.md")
+        where = shlex.quote(str(root))
+        print(f"\nunverified hunks: git -C {where} diff <commit> -- docs/ck/<chapter>.md")
         print("(that diff counts lines, citations and rewrapping; the figures above count words)")
     return 0
 
