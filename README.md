@@ -304,6 +304,17 @@ Also in `utils/`:
   `$TMPDIR/video-frames/<name>/` — `--out` is the one way it lands elsewhere —
   and sheets are named by window, rate and crop, so an overview and a zoom
   coexist.
+- **`world_file.py`** — reads the objects that stand in a world, with their
+  positions, out of a `worlds/<n>.world.gzip`; read-only, and without what lies in
+  chests and inventories. `uv run utils/world_file.py <file>` counts them per
+  object; object names or ids after the file narrow that down, and `--positions`
+  prints one line each with amount, variation, x, z and the label a player gave.
+  Exact, unlike a byte scan, because it computes the layout of every chunk the way
+  the game does on load, and it checks that layout against the file. After a game
+  update it may therefore stop: at a type hash missing from its table, or at a
+  type whose size changed. How to add one is written above `SAVED_TYPES`. A
+  flipped bit in a value goes unnoticed, since the format has no checksum. Object
+  names come from the decompile; without one only ids are printed. The format is [`docs/ck/savegame-formats.md`](docs/ck/savegame-formats.md).
 
 `core_keeper/` is itself a git repo, but its `.gitignore` is an allowlist: it
 tracks only the shared, machine-agnostic files — `utils/`, the docs
