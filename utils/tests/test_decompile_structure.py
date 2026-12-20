@@ -492,3 +492,187 @@ def test_a_cache_entry_in_the_wrong_order_does_not_misplace_an_anchor(tmp_path):
     reloaded = structure_of(path, cache_dir=cache)
     assert reloaded is not None
     assert reloaded.elements == expected.elements
+
+
+def test_a_burst_generated_name_does_not_end_its_type(tmp_path):
+    """Burst names its helpers with a `$`, which C# does not allow in an identifier.
+
+    The decompile spells them as they are, the grammar lost its place there, and
+    every member after the nested type had no enclosing type any more.
+    """
+    path = write(
+        tmp_path,
+        """\
+struct Job
+{
+    internal delegate void Run_0000037A$PostfixBurstDelegate(int a);
+
+    internal static class Run_0000037A$BurstDirectCall
+    {
+        private static int Get()
+        {
+            return Compile<Run_0000037A$PostfixBurstDelegate>();
+        }
+    }
+
+    public static void Run(int a)
+    {
+        Run_0000037A$BurstDirectCall.Get();
+    }
+}
+""",
+    )
+    s = structure_of(path)
+    assert s.error_ranges == ()
+    assert [(e.type_name, e.member, e.start) for e in s.elements] == [
+        ("Job", None, 1),
+        ("Job", "Run_0000037A$PostfixBurstDelegate", 3),
+        ("Job.Run_0000037A$BurstDirectCall", None, 5),
+        ("Job.Run_0000037A$BurstDirectCall", "Get", 7),
+        ("Job", "Run", 13),
+    ]
+    for line in (9, 15):
+        written = render(describe(s, line, "A"))
+        assert locate(s, parse(written)) == line
+
+
+def test_dereferencing_a_parenthesised_pointer_is_no_error(tmp_path):
+    """`*(int*)(p + 4)`, which the grammar does not know.
+
+    One is a local error. A large file full of them came out as a single one
+    from its first line to its last, with 33 of its 930 types.
+    """
+    path = write(
+        tmp_path,
+        """\
+class Foo
+{
+    public unsafe static int Read(byte* p, int n)
+    {
+        int first = *(int*)p;
+        F(ref *(int*)p, **(int**)p);
+        return n * (*(int*)(p + 4));
+    }
+
+    public unsafe static explicit operator byte*(Foo f)
+    {
+        return *(byte**)(&f);
+    }
+
+    public unsafe ref int Value => ref *(int*)(void*)_p;
+
+    private byte* _p;
+}
+""",
+    )
+    s = structure_of(path)
+    assert s.error_ranges == ()
+    assert [(e.member, e.params, e.start, e.end) for e in s.members] == [
+        ("Read", ("byte*", "int"), 3, 8),
+        ("operator byte*", ("Foo",), 10, 13),
+        ("Value", None, 15, 15),
+        ("_p", None, 17, 17),
+    ]
+
+
+def test_a_multiplication_operator_keeps_its_name(tmp_path):
+    """Its `*` stands before a parenthesis as well, and is the name and not a dereference."""
+    path = write(
+        tmp_path,
+        """\
+struct Foo
+{
+    public static Foo operator *(Foo a, Foo b)
+    {
+        return a * (b);
+    }
+
+    public static Foo operator ~(Foo a) { return a; }
+}
+""",
+    )
+    s = structure_of(path)
+    assert s.error_ranges == ()
+    assert [e.member for e in s.members] == ["operator *", "operator ~"]
+
+
+def test_assigning_to_the_result_of_a_call_does_not_end_a_type(tmp_path):
+    """Legal for a `ref` return, and two in a row closed the type around the nested one.
+
+    `EntityComponentStore` lost 5,130 of its 5,518 lines that way, while every
+    type in the file was found.
+    """
+    path = write(
+        tmp_path,
+        """\
+class Outer
+{
+    struct Inner
+    {
+        void A()
+        {
+            s.Data.ElementAt(0) = -1L;
+            s.Data.ElementAt((int)n) |= F(1);
+            *(int*)(p + 4) = 4;
+            (a, b) = (b, a);
+        }
+
+        void B() { }
+    }
+
+    void C(int n = 1) { if (F(n) == 2) { } }
+}
+""",
+    )
+    s = structure_of(path)
+    assert s.error_ranges == ()
+    assert [(e.type_name, e.member, e.start, e.end) for e in s.elements] == [
+        ("Outer", None, 1, 17),
+        ("Outer.Inner", None, 3, 14),
+        ("Outer.Inner", "A", 5, 11),
+        ("Outer.Inner", "B", 13, 13),
+        ("Outer", "C", 16, 16),
+    ]
+
+
+def test_a_parameter_called_async_does_not_join_two_methods(tmp_path):
+    """The grammar takes it for the keyword, also where nothing but a name can stand."""
+    path = write(
+        tmp_path,
+        """\
+class Foo
+{
+    int A(bool async)
+    {
+        if (async)
+        {
+            return 1;
+        }
+        return 2;
+    }
+
+    async Task B() { await F(async () => 1); }
+}
+""",
+    )
+    s = structure_of(path)
+    assert s.error_ranges == ()
+    assert [(e.member, e.start, e.end) for e in s.members] == [("A", 3, 10), ("B", 12, 12)]
+
+
+def test_an_interpolated_string_keeps_its_dollar(tmp_path):
+    """There the `$` is syntax. Taken for part of a name, the braces would be plain text."""
+    path = write(
+        tmp_path,
+        """\
+class Foo
+{
+    string A(int n) { return $"{n} \\"of\\" {B("}")}" + $@"\\{n}"; }
+
+    string B(string s) { return s; }
+}
+""",
+    )
+    s = structure_of(path)
+    assert s.error_ranges == ()
+    assert [e.member for e in s.members] == ["A", "B"]

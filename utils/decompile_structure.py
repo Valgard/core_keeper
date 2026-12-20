@@ -32,6 +32,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
@@ -77,6 +78,48 @@ _MEMBER_NODES = frozenset(
 )
 
 _LANGUAGE = tree_sitter.Language(tree_sitter_c_sharp.language())
+
+# Stands in for the `$` of a name while parsing: a letter, so the grammar takes
+# it, and one no decompiled source contains.
+_DOLLAR = "\ua66e"
+
+# What the decompile writes and the grammar does not know, and what it is given
+# instead. See `_parseable`.
+_STAND_INS = (
+    (re.compile(rb"\$(?=[A-Za-z_])"), _DOLLAR.encode()),
+    (re.compile(rb"(?<![\w>)\]*])(?<!operator )\*+(?=\()"), b"~"),
+    (re.compile(rb"\)(?= (?:[-+*/%&|^]|<<|>>|\?\?)?= )"), b")._"),
+    (re.compile(rb"\(async\)"), b"(_)"),
+)
+
+
+def _parseable(source):
+    """`source` without the spellings the grammar does not know, line for line.
+
+    - **A `$` inside a name.** Burst calls its helpers
+      `Run_0000037A$BurstDirectCall`, which is no C# identifier. `_text` puts the
+      `$` back, so the names are the decompile's.
+    - **A dereferenced parenthesis,** `*(int*)(p + 4)`. The `*` becomes a `~`, a
+      prefix operator the grammar does know. Where a declaration has a `*` before
+      a parenthesis it is part of a name, behind `operator ` or a type, and stays.
+      A product is written with spaces.
+    - **An assignment to the result of a call,** `data.ElementAt(0) = 1`, legal
+      for a `ref` return. It is made one to a member of that result.
+    - **A variable called `async`** alone in parentheses, taken for the keyword.
+
+    The last three stand in method bodies, where a citation counts lines and
+    nothing reads the text. None is worth more than its own line either, but the
+    grammar does not stop there: it lost the enclosing type for what followed,
+    joined two methods, or gave a whole file up. `Unity.Entities` was one error
+    from its first line to its last, with 33 of its 930 types.
+
+    Over the 136 assemblies of 1.3.1.3 all 19,375 types now start and end where
+    their indentation says. `test_structure_corpus` checks that for every type,
+    and for every member that ends on a brace.
+    """
+    for spelling, stand_in in _STAND_INS:
+        source = spelling.sub(stand_in, source)
+    return source
 
 
 @dataclass(frozen=True)
@@ -156,7 +199,7 @@ class Structure:
 
 
 def _text(node):
-    return node.text.decode("utf-8", errors="replace")
+    return node.text.decode("utf-8", errors="replace").replace(_DOLLAR, "$")
 
 
 def _extent(node):
@@ -287,19 +330,19 @@ def _errors(root):
     inside a member body, which `_collect` deliberately does not enter.
 
     **An error range does not disqualify an anchor, and must not.** Measured on
-    `Pug.Other` at 1.3.0.6: 4,570 ranges covering 14.65 % of the file (their
-    union; they overlap, so summing their lengths double-counts), the
-    widest of them 63,160 lines -- from a `namespace` keyword the grammar
-    rejects straight to the end of the file -- and 61 of that assembly's 506
-    cited lines sit inside one. The declarations inside those ranges parse
-    correctly all the same: `PugMap` comes out spanning its real 590 lines,
-    and its fields their own (five of nine on one line, the rest carrying an
-    attribute that tree-sitter counts into the declaration). So the ranges say
-    where the *grammar* gave up on the enclosing syntax, not where the elements
-    are untrustworthy. Refusing to
-    anchor inside one would move 61 verifiable citations into the escape hatch,
-    which has no location check at all -- strictly worse than an anchor that
-    provably round-trips.
+    `Pug.Other` at 1.3.0.6, before `_parseable` took most of them away: 4,570
+    ranges covering 14.65 % of the file (their union; they overlap, so summing
+    their lengths double-counts), the widest of them 63,160 lines -- from a
+    `namespace` keyword the grammar rejects straight to the end of the file --
+    and 61 of that assembly's 506 cited lines sit inside one. The declarations
+    inside those ranges parse correctly all the same: `PugMap` comes out
+    spanning its real 590 lines, and its fields their own (five of nine on one
+    line, the rest carrying an attribute that tree-sitter counts into the
+    declaration). So the ranges say where the *grammar* gave up on the enclosing
+    syntax, not where the elements are untrustworthy. Refusing to anchor inside
+    one would move 61 verifiable citations into the escape hatch, which has no
+    location check at all -- strictly worse than an anchor that provably
+    round-trips.
 
     What the ranges are for is letting a caller report honestly when it does
     decline, and giving the round-trip test a place to look first when an anchor
@@ -326,7 +369,7 @@ def _parse(path):
     except OSError:
         return None
 
-    root = tree_sitter.Parser(_LANGUAGE).parse(source).root_node
+    root = tree_sitter.Parser(_LANGUAGE).parse(_parseable(source)).root_node
     elements = []
     _collect(root, None, elements)
     elements.sort(key=lambda e: (e.start, e.end))
@@ -345,7 +388,7 @@ DEFAULT_CACHE_DIR = Path.home() / ".cache" / "ck-decompile-structure"
 # `EquipmentUpdateSystem.UpdateJob`) left the layout identical, so entries
 # written before it were accepted afterwards and seven citations silently
 # resolved to the escape hatch instead of their member.
-CACHE_FORMAT = 3
+CACHE_FORMAT = 4
 
 
 def _cache_dir(explicit):
@@ -370,7 +413,9 @@ def _build_identity(path):
 
 
 def _entry_for(directory, path):
-    digest = hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:32]
+    # The format is part of the name, or two checkouts on either side of a bump
+    # would overwrite each other's entries and both parse on every switch.
+    digest = hashlib.sha256(f"{CACHE_FORMAT}:{path.resolve()}".encode()).hexdigest()[:32]
     return directory / f"{digest}.json"
 
 
@@ -494,10 +539,9 @@ def structure_of(path, *, cache_dir=None):
     structure = _parse(path)
     if structure is not None:
         # The cache is an optimisation and must never be able to fail a run.
-        # Nothing imports this module yet; what it is being built for is
-        # check_citation_style.py's structural half, which is a pre-commit
-        # hook, so an unwritable or unreachable directory has to cost the parse
-        # and not the commit.
+        # check_citation_style.py's structural half is a pre-commit hook, so an
+        # unwritable or unreachable directory has to cost the parse and not the
+        # commit.
         with contextlib.suppress(OSError):
             _write_entry(entry, structure, stat, _build_identity(path))
     return structure

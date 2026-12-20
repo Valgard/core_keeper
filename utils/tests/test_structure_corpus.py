@@ -11,13 +11,19 @@ earlier drafts of this paragraph each claimed a reach that a twenty-line
 measurement then refuted, so this one states only what was measured. Each row
 is a defect injected into the real corpus; the columns say which test went red.
 
-| injected defect | round trip | tier bounds | properties |
-|---|---|---|---|
-| type names left unqualified | — | **absolute 12 > 10** | — |
-| every member's `end` + 20 | — | **type 2 < 20** | **overlap** |
-| decoy member nested in each real one | — | 727/57/5/1, in bounds | **overlap** |
+| injected defect | round trip | tier bounds | properties | other |
+|---|---|---|---|---|
+| type names left unqualified | — | — | — | **citations left out** |
+| every member's `end` + 20 | — | **type 2 < 20** | **overlap** | **indentation** |
+| decoy member nested in each real one | — | 727/57/5/1, in bounds | **overlap** | not measured |
+| `$` in names, or dereferences, not replaced | — | — | — | **left out, indentation** |
+| assignments to a call, or `async`, not replaced | — | — | — | **indentation** |
 
-The round trip caught none of the three, and that is not a gap to close but
+The first and fourth row used to push `absolute` up, while most citations were
+line numbers. Now that the handbook is anchored they stop resolving instead, and
+are left out of the corpus, which has a test of its own.
+
+The round trip caught none of them, and that is not a gap to close but
 what it is: `describe` falls back to a tier `locate` can always invert, so the
 two are mutual inverses by construction. It did catch the seven `UpdateJob`
 declarations while it was being built, before that fallback existed. What it
@@ -36,6 +42,9 @@ It needs the decompile checkout and skips loudly without one. A skip here means
 the suite proved nothing about the handbook, which is different from passing.
 """
 
+import re
+from bisect import bisect_left
+
 import pytest
 from check_citation_drift import source_for
 from citation_notation import parse
@@ -44,6 +53,12 @@ from citation_notation import tier
 from decompile_structure import describe
 from decompile_structure import locate
 from decompile_structure import structure_of
+
+# A type as the decompiler writes it: one per line, indented by tabs.
+TYPE_DECLARATION = re.compile(
+    r"\t*(?:(?:public|private|protected|internal|static|sealed|abstract|partial|unsafe|readonly|ref|new)"
+    r"\s+)*(?:class|struct|interface|enum)\s+[A-Za-z_$]"
+)
 
 # Four citations resolved by hand against the decompile, as the fixtures that
 # catch a regression in name construction.
@@ -71,11 +86,11 @@ CALIBRATION = [
 # goes red every time somebody documents something, which is the gate that
 # teaches people to edit the expected value instead of looking at it.
 #
-# These bounds were chosen by measuring them against the defects the exact
-# census caught, on the enlarged corpus: leaving nested type names unqualified
-# pushes `absolute` to 12, and adding 20 lines to every member's extent
-# collapses `type` to 2. Both still fail here.
-MAX_ABSOLUTE = 10
+# Adding 20 lines to every member's extent collapses `type` to 2, which is what
+# the lower bound was measured against. None of the injected defects raises
+# `absolute` any more, see the table above. It is 0, and the 3 is room for lines
+# that really stand outside every type.
+MAX_ABSOLUTE = 3
 MIN_TYPE = 20
 MIN_MEMBER_SHARE = 0.85
 
@@ -258,6 +273,55 @@ def test_every_range_citation_keeps_its_span(range_citations, structures):
         ):
             broken.append(f"{assembly}:{first}-{last} -> {render(citation)}")
     assert broken == [], f"{len(broken)} range(s) do not round trip: {broken[:5]}"
+
+
+# A line that ends a declaration. An attribute's array ends on `})]`, which does not.
+CLOSING = re.compile(r"(\t*)\}(?!\))")
+
+
+def _closing_line(lines, first):
+    """The line that closes what starts on `first`, read off the indentation."""
+    line = lines[first - 1]
+    tabs = line[: len(line) - len(line.lstrip("\t"))]
+    for number in range(first, len(lines) + 1):
+        closing = CLOSING.match(lines[number - 1])
+        if closing and closing[1] == tabs:
+            return number
+    return None
+
+
+def test_every_type_and_member_ends_where_its_indentation_says(decompile):
+    """Read off the text, because the parser cannot report what it did not see.
+
+    `Unity.Entities` once came out with 33 of its 930 types, and after that with
+    all of them but one ending 5,130 lines early. Nothing above noticed either:
+    a citation that finds no type falls back to its line, which round-trips.
+
+    Over every assembly and not only the cited ones in `structures`. A citation
+    that stops resolving leaves the corpus and takes its assembly along, so the
+    file parsed worst would be the one nobody looks at.
+    """
+    wrong = []
+    for path in sorted(decompile.glob("**/*.decompiled.cs")):
+        lines = path.read_text(errors="replace").split("\n")
+        structure = structure_of(path)
+        declared = [n for n, line in enumerate(lines, start=1) if TYPE_DECLARATION.match(line)]
+        # An element starts at its attributes, so its own declaration is the
+        # first one from there on.
+        starts = [
+            (bisect_left(declared, element.start), element.end) for element in structure.types
+        ]
+        found = {declared[index]: end for index, end in starts if index < len(declared)}
+        for first in declared:
+            one_line = lines[first - 1].rstrip().endswith(("}", ";"))
+            if found.get(first) != (first if one_line else _closing_line(lines, first)):
+                wrong.append((path.name, lines[first - 1].strip(), first, found.get(first)))
+        # A member without braces ends on its semicolon, which says nothing.
+        for element in structure.members:
+            braced = CLOSING.match(lines[element.end - 1])
+            if braced and _closing_line(lines, element.start) != element.end:
+                wrong.append((path.name, element.member, element.start, element.end))
+    assert wrong == []
 
 
 def test_member_extents_are_disjoint_across_the_corpus(structures):
