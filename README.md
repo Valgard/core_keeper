@@ -443,6 +443,11 @@ not resolve at the moment keeps the record it had, with the build that text was
 read from under `carried_over`, and the next comparison still reports the
 citation.
 
+After a game update, `utils/relocate_citations.py --apply` renumbers the
+citations written as a bare line, in the handbook and in the snapshot. Until the
+next capture the snapshot has the numbers they were captured under in
+`relocated_from`.
+
 For a snapshot a rebase left conflicted, take either side from git and capture
 again, so that the run can list what changes. Capturing straight over the
 conflict compares nothing, and is refused while a citation does not resolve.

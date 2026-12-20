@@ -1053,10 +1053,14 @@ class TestCaptureDoesNotLoseRecords:
             b"[]",
             b'{"game_version": "x"}',
             b'{"citations": {}, "carried_over": []}',
+            b'{"citations": {}, "relocated_from": []}',
         ],
     )
     def test_a_snapshot_of_the_wrong_shape_counts_as_unreadable(self, tmp_path, capsys, content):
-        """Undecodable, a list, no `citations` key: none of them says "no earlier record"."""
+        """Undecodable, a list, no `citations` key, marks that are not an object.
+
+        None of them says "no earlier record".
+        """
         tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
         write_chapter(tmp_path, "one.md", "`Pug.Other:2` and `Pug.Other:900`\n")
         snapshot = tmp_path / "snap.json"
@@ -1111,6 +1115,29 @@ class TestCaptureDoesNotLoseRecords:
         run_drift(tmp_path, tree, snapshot)
         out = capsys.readouterr().out
         assert "1 record(s) in the snapshot were kept unresolved, read from 1.2.1.5-8be0" in out
+
+    def test_a_compare_says_that_relocated_records_await_a_capture(self, tmp_path, capsys):
+        """They compare equal under a `game_version` whose line numbers they no longer have."""
+        tree = make_decompile(tmp_path, "Pug.Other", ["a", "b"])
+        write_chapter(tmp_path, "one.md", "`Pug.Other:2`\n")
+        snapshot = tmp_path / "snap.json"
+        snapshot.write_text(
+            json.dumps(
+                {
+                    "citations": {"Pug.Other:2": ["b"]},
+                    "relocated_from": {"Pug.Other:2": "Pug.Other:1"},
+                }
+            )
+        )
+
+        assert run_drift(tmp_path, tree, snapshot) == 0
+        assert "1 record(s) relocated since that capture" in capsys.readouterr().out
+
+        assert run_drift(tmp_path, tree, snapshot, *CAPTURE) == 0
+        assert "relocated_from" not in json.loads(snapshot.read_text())
+        capsys.readouterr()
+        assert run_drift(tmp_path, tree, snapshot) == 0
+        assert "relocated" not in capsys.readouterr().out
 
     def test_a_record_that_resolves_again_is_no_longer_marked(self, tmp_path, capsys):
         """The mark goes with the reason for it, so a clean snapshot has no such key."""

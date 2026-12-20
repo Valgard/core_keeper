@@ -49,7 +49,7 @@ touched.** The version string is read as `major.minor.patch.hotfix`:
   longer resolves has a member that is gone, shorter or ambiguous now, and one
   that resolves to different text sits on code that changed. For a chapter still
   carrying absolute lines, `utils/relocate_citations.py` names them: every
-  citation whose recorded line text it cannot find again in the new decompile.
+  citation whose recorded line text it cannot place in the new decompile.
   Re-verify those claims, and say plainly in the commit body what was not
   re-checked: a claim with no citation, and one whose cited line survived while
   the code around it changed, are both invisible to either report.
@@ -538,23 +538,24 @@ Then rewrap the file by name. Two things to know about it:
   decompile has no file for. Each names the command that resolves it. Resolve
   those first — a chapter written half in each notation is worse than one
   written wholly in the old one.
-- **Six citations keep an absolute line permanently** (five at namespace level
-  in `Unity.Entities`, one `.prefab` that is not C#), so "every citation
-  changed" is the wrong success test. The report names each and says why.
+- **Some citations keep an absolute line permanently** — at namespace level, or
+  in a `.prefab`, which is not C# — so "every citation changed" is the wrong
+  success test. The report names each and says why.
 
 **A game update is the other case, and `--capture` is the wrong tool for it.**
 When the decompile has been regenerated, the recorded text has not changed but
 its line has moved, often by thousands — `utils/relocate_citations.py` finds
-each recorded snippet again in the new tree and rewrites the number. It does
-nothing to an anchored citation and does not need to: nothing stored carries the
-line any more, so the symbol stays valid and the line is recomputed on every
-run. What the tool still has to do is the chapters that are not anchored yet,
-and those six.
-**Capture only once nothing is left open:** a `--capture` run while cases are
-undecided writes their wrong state in as the new truth, and the drift check
-then agrees with itself about something nobody checked. The run lists the
-records it overwrites, drops or adds. A line there that this pass did not cause
-is such a case: restore the snapshot from git, settle it, capture again.
+each recorded snippet again in the new tree and, with `--apply`, rewrites the
+number in the chapter and in the snapshot. A move that would merge two citations
+it leaves to you, as `collides`. It does nothing to an anchored citation and does
+not need to: nothing stored carries the line any more, so the symbol stays valid
+and the line is recomputed on every run. What the tool still has to do is the
+citations that keep an absolute line. **Capture only once nothing
+is left open:** a `--capture` run while cases are undecided writes their wrong
+state in as the new truth, and the drift check then agrees with itself about
+something nobody checked. The run lists the records it overwrites, drops or
+adds. A line there that this pass did not cause is such a case: restore the
+snapshot from git, settle it, capture again.
 
 That also bounds what a verification commit's version string promises. It says
 which build the chapter's *claims* were weighed against — relocating its

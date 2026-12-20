@@ -11,7 +11,7 @@ commit vouches for two things together, and this script checks both:
 - **the build in its subject line.** If its first three parts differ from the
   current build, the verdict is void even with not one line changed. If only
   the fourth part (or the hash) differs, it stands, except for the claims whose
-  cited lines `relocate_citations.py` can no longer find.
+  cited lines `relocate_citations.py` cannot place.
 
 The current build is read from the decompile checkout's README heading, the
 same string the skill tells a pass to put in its commit, and falls back to the

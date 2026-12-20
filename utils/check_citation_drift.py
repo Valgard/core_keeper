@@ -352,8 +352,9 @@ def read_snapshot(snapshot_file):
     document = json.loads(snapshot_file.read_text())
     if not isinstance(document, dict) or not isinstance(document.get("citations"), dict):
         raise ValueError("it holds no `citations` object")
-    if not isinstance(document.get("carried_over", {}), dict):
-        raise ValueError("its `carried_over` is not an object")
+    for optional in ("carried_over", "relocated_from"):
+        if not isinstance(document.get(optional, {}), dict):
+            raise ValueError(f"its `{optional}` is not an object")
     return document
 
 
@@ -535,6 +536,12 @@ def main(argv):
         print(
             f"{len(carried)} record(s) in the snapshot were kept unresolved, "
             f"read from {', '.join(sorted(set(carried.values())))}"
+        )
+    relocated = document.get("relocated_from", {}).keys() & snapshot.keys()
+    if relocated:
+        print(
+            f"{len(relocated)} record(s) relocated since that capture — "
+            "run --capture once nothing is left open"
         )
     problems += compare(corpus, snapshot, cited)
 

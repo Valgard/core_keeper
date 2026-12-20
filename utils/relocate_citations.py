@@ -22,10 +22,19 @@ establish that the sentence was right. That is what the chapter verification
 programme is for. What this rules out is the other failure: a citation that
 silently points at unrelated code because everything below an edit shifted.
 
+**Two absolute citations are not merged.** The line one of them used to name
+would then be cited nowhere, and no later check misses it. So `--apply` moves
+each record to its new number along with the citation, which is what lets it be
+run again, and leaves a move that would merge two of them to a human. Anchored
+citations are not looked at, here or anywhere else in this tool.
+
 Usage:
     uv run utils/relocate_citations.py                  # report only
-    uv run utils/relocate_citations.py --apply          # rewrite docs/ck/
+    uv run utils/relocate_citations.py --apply          # rewrite docs/ck/ and the snapshot
     uv run utils/relocate_citations.py --only Pug.Base  # one assembly at a time
+
+The repository is the one this script is in unless another is named, and the
+snapshot is that repository's.
 """
 
 import argparse
@@ -37,8 +46,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from check_citation_drift import CITATION
 from check_citation_drift import DEFAULT_DECOMPILE
+from check_citation_drift import DEFAULT_ROOT
 from check_citation_drift import DEFAULT_SNAPSHOT
 from check_citation_drift import key_of
+from check_citation_drift import read_snapshot
 from check_citation_drift import source_for
 from citation_notation import find
 from citation_notation import tier
@@ -130,6 +141,93 @@ def expected_position(old_line, anchors):
     return None
 
 
+def span_of(key):
+    """The absolute citation `key` as (assembly, first line, last line)."""
+    assembly, _, span = key.partition(":")
+    first, _, last = span.partition("-")
+    return assembly, int(first), int(last or first)
+
+
+def shifted(key, new_first):
+    """The citation `key` with its first line at `new_first` and its span kept."""
+    assembly, first, last = span_of(key)
+    return key_of(assembly, new_first, new_first + last - first)
+
+
+def collisions(moves, cited, captured_on):
+    """The keys in `moves` (old key to new key) whose move would merge two citations.
+
+    Each move looks settled by itself, so this only shows in all of them
+    together. One way is to take the very key another citation still has,
+    whatever keeps that one in place. The other is that two whose text was found
+    share a line now and were not that far apart before: a text that stood twice
+    is left once, and at most one of them is about the one that is left.
+
+    `captured_on` has the line each citation with found text was recorded on, all
+    in one build's numbering. Two that always shared a line, like `A:10-12` and
+    `A:11`, are still as far apart and pass. A citation whose text was not found
+    is compared by its key alone, since its lines are only stale numbers and
+    whatever moved there did so by accident.
+
+    A refused move leaves its citation where it was, which can block the next one
+    in turn, so this repeats until a pass refuses nothing. Of two moves onto one
+    line both are refused, although either would fit alone: nothing here says
+    which of them is right.
+    """
+    refused = set()
+    while True:
+        now = {key: span_of(key if key in refused else moves.get(key, key)) for key in cited}
+        placed = {key: line for key, line in captured_on.items() if key not in refused}
+        found = {
+            key
+            for key in moves.keys() - refused
+            if any(_merge(key, other, now, placed) for other in cited if other != key)
+        }
+        if not found:
+            return refused
+        refused |= found
+
+
+def _merge(key, other, now, placed):
+    """Whether two citations would be one line's, for `collisions`."""
+    assembly, first, last = now[key]
+    other_assembly, other_first, other_last = now[other]
+    if assembly != other_assembly or first > other_last or other_first > last:
+        return False
+    if now[key] == now[other]:
+        return True
+    if key not in placed or other not in placed:
+        return False
+    return first - other_first != placed[key] - placed[other]
+
+
+def rekey(document, moves):
+    """The snapshot with each moved citation's record, and its marks, under the new key.
+
+    `relocated_from` is the key each was captured under. Positions are compared
+    by that number: a citation left for a human still has it, and beside numbers
+    that have moved on it would look like one that never moved. A capture drops
+    the mark: it records what resolves anew, and keeps what does not under
+    `carried_over`.
+
+    All at once rather than one after the other: after an insertion the new key
+    of one citation is routinely the old key of the next. What already sits under
+    a new key is the record of a citation nobody writes any more, or `collisions`
+    would have refused the move, so it gives way entirely.
+    """
+
+    def moved(table):
+        stay = {k: v for k, v in table.items() if k not in moves and k not in moves.values()}
+        return stay | {new: table[old] for old, new in moves.items() if old in table}
+
+    rekeyed = {**document, "citations": moved(document["citations"])}
+    rekeyed["relocated_from"] = {new: old for old, new in moves.items()} | moved(
+        document.get("relocated_from", {})
+    )
+    builds = moved(rekeyed.pop("carried_over", {}))
+    return {**rekeyed, "carried_over": builds} if builds else rekeyed
+
+
 def rewrite_chapter(path, mapping):
     """Replace every citation in one chapter per `mapping`; return the count."""
     text = path.read_text()
@@ -154,32 +252,54 @@ def rewrite_chapter(path, mapping):
     return changed
 
 
-def main():
-    """Classify every citation as unchanged, moved, ambiguous, gone, unresolvable, or unrecorded.
+def main(argv=None):
+    """Classify every citation, and with `--apply` renumber those that moved.
+
+    The verdicts are unchanged, moved, collides, ambiguous, gone, unresolvable
+    and unrecorded.
 
     Two passes over the citations, matching the comment above `first_pass`
     below: the first settles every citation whose recorded text occurs
     exactly once in its assembly, then the second reuses those as anchors to
     place a citation whose text recurs (a bare `{`, say) by nearest distance.
-    Always exits 0 — this is a report; --apply is what turns "moved" findings
-    into a rewrite, and even then it never touches "gone" or "ambiguous"
-    ones, which stay for a human.
+    Exits 0 whatever it finds — this is a report; --apply is what turns "moved"
+    findings into a rewrite, and even then it touches nothing else: "unchanged"
+    needs nothing and the rest stays for a human. It exits 1 when there was
+    nothing to look at: no citation, none of the assembly named by --only, no
+    readable snapshot, or no decompile.
     """
     ap = argparse.ArgumentParser()
-    ap.add_argument("root", nargs="?", default=".")
+    ap.add_argument("root", nargs="?", default=str(DEFAULT_ROOT))
     ap.add_argument("--decompile", default=str(DEFAULT_DECOMPILE))
-    ap.add_argument("--snapshot", default=str(DEFAULT_SNAPSHOT))
+    ap.add_argument("--snapshot", help="default: the one in the repository's utils/")
     ap.add_argument("--only", help="restrict to citations of this assembly")
-    ap.add_argument("--apply", action="store_true", help="rewrite the chapters")
-    args = ap.parse_args()
+    ap.add_argument("--apply", action="store_true", help="rewrite the chapters and the snapshot")
+    args = ap.parse_args(argv)
 
-    snapshot = json.loads(Path(args.snapshot).read_text())
-    recorded = snapshot["citations"]
+    # The snapshot follows the root, unlike in `check_citation_drift`: this tool
+    # writes both, and they have to be one checkout's.
+    root = Path(args.root).resolve()
+    handbook = root / "docs" / "ck"
+    snapshot_file = Path(args.snapshot or root / "utils" / DEFAULT_SNAPSHOT.name)
+    try:
+        document = read_snapshot(snapshot_file)
+    except (OSError, ValueError) as problem:
+        print(f"{snapshot_file} cannot be read ({problem}) — nothing to search for")
+        return 1
+    decompile = Path(args.decompile).expanduser()
+    if not decompile.is_dir():
+        print(f"decompile tree not found: {decompile}")
+        return 1
+    recorded = document["citations"]
+    origins = document.get("relocated_from", {})
+    # Numbered by an older build than the rest, so neither placed by the others
+    # nor a help in placing them: found by their text alone, or not at all.
+    kept = document.get("carried_over", {})
 
     # Which citations are actually in the handbook, and where.
     cited = {}
     anchored = set()
-    for chapter in sorted((Path(args.root) / "docs" / "ck").glob("*.md")):
+    for chapter in sorted(handbook.glob("*.md")):
         text = chapter.read_text()
         for m in CITATION.finditer(text):
             assembly, first = m.group(1), int(m.group(2))
@@ -197,38 +317,52 @@ def main():
         # instead gave 566 + 263 against a corpus of 809 -- the unique/
         # occurrence conflation the spec names in its own voice.
         anchored |= {token for token, citation in find(text) if tier(citation) != "absolute"}
+    if not cited and not anchored:
+        print(f"no citation found in {handbook} — is this the repository root?")
+        return 1
+    if args.only and all(key.partition(":")[0] != args.only for key in [*cited, *anchored]):
+        print(f"nothing in {handbook} cites {args.only}")
+        return 1
 
     # Two passes. The first settles every citation whose recorded text occurs
     # exactly once; the second reuses those as anchors, which is what makes a
-    # citation on `{` placeable at all.
+    # citation on `{` placeable at all. Two that claim one line are no anchors:
+    # at least one of them is wrong, and it would pull others along.
     sources = {}
     work = []
     for key, chapters in sorted(cited.items()):
-        assembly, _, span = key.partition(":")
-        old_first = int(span.split("-")[0])
+        assembly = key.partition(":")[0]
+        old_first = span_of(origins.get(key, key))[1]
         if args.only and assembly != args.only:
             continue
         if key not in recorded:
             work.append((key, chapters, assembly, old_first, "unrecorded"))
             continue
         if assembly not in sources:
-            sources[assembly] = source_for(assembly, args.decompile)
+            sources[assembly] = source_for(assembly, decompile)
         if sources[assembly] is None:
             work.append((key, chapters, assembly, old_first, "unresolvable"))
             continue
         work.append((key, chapters, assembly, old_first, None))
 
-    first_pass = {}
+    unique = {}
     for key, _chapters, assembly, old_first, problem in work:
-        if problem:
+        if problem or key in kept:
             continue
         new_first, verdict, _d = relocate(recorded[key], old_first, sources[assembly])
         if verdict in ("moved", "unchanged"):
-            first_pass.setdefault(assembly, []).append((old_first, new_first))
+            unique[key] = (old_first, new_first)
+    claims = {key: shifted(key, new) for key, (_old, new) in unique.items()}
+    doubtful = collisions(claims, claims, {key: old for key, (old, _new) in unique.items()})
+    first_pass = {}
+    for key, pair in unique.items():
+        if key not in doubtful:
+            first_pass.setdefault(span_of(key)[0], []).append(pair)
     for pairs in first_pass.values():
         pairs.sort()
 
     results = []
+    captured_on = {}
     for key, chapters, assembly, old_first, problem in work:
         if problem == "unrecorded":
             results.append((key, chapters, None, "unrecorded", "not in the snapshot"))
@@ -237,15 +371,35 @@ def main():
             results.append((key, chapters, None, "unresolvable", "no such assembly"))
             continue
         new_first, verdict, detail = relocate(
-            recorded[key], old_first, sources[assembly], first_pass.get(assembly)
+            recorded[key],
+            old_first,
+            sources[assembly],
+            None if key in kept else first_pass.get(assembly),
         )
+        if verdict in ("moved", "unchanged"):
+            # Against the number written now, which is not `old_first` any more
+            # for one that an earlier run moved.
+            verdict = "unchanged" if new_first == span_of(key)[1] else "moved"
+            if key not in kept:
+                captured_on[key] = old_first
         results.append((key, chapters, new_first, verdict, detail))
+
+    moves = {key: shifted(key, new) for key, _c, new, verdict, _d in results if verdict == "moved"}
+    refused = collisions(moves, cited, captured_on)
+    results = [
+        (key, chapters, new, "collides", "would share a line with another citation")
+        if key in refused
+        else (key, chapters, new, verdict, detail)
+        for key, chapters, new, verdict, detail in results
+    ]
 
     by_verdict = {}
     for r in results:
         by_verdict.setdefault(r[3], []).append(r)
 
-    order = ["unchanged", "moved", "ambiguous", "gone", "unresolvable", "unrecorded"]
+    needs_a_human = ["collides", "gone", "ambiguous", "unresolvable", "unrecorded"]
+    order = ["unchanged", "moved", *needs_a_human]
+    print(f"reading {handbook} against {decompile}")
     print(f"{len(results)} citations examined, {len(anchored)} anchored on a symbol and skipped\n")
     for verdict in order:
         rows = by_verdict.get(verdict, [])
@@ -253,7 +407,7 @@ def main():
             print(f"  {verdict:<13} {len(rows):>4}")
     print()
 
-    for verdict in ("gone", "ambiguous", "unresolvable", "unrecorded"):
+    for verdict in needs_a_human:
         rows = by_verdict.get(verdict, [])
         if not rows:
             continue
@@ -265,12 +419,20 @@ def main():
         print()
 
     moved = by_verdict.get("moved", [])
-    if args.apply:
+    if args.apply and moved:
         mapping = {key: new for key, _c, new, _v, _d in moved}
         total = 0
-        for chapter in sorted((Path(args.root) / "docs" / "ck").glob("*.md")):
+        for chapter in sorted(handbook.glob("*.md")):
             total += rewrite_chapter(chapter, mapping)
-        print(f"rewrote {total} citation(s) across docs/ck/")
+        # After the chapters, not before. Cut off in between, a chapter can have
+        # a number that the snapshot records for another citation. This way round
+        # that text is found elsewhere, and the move is normally refused; the
+        # other way round it reads as unchanged. Normally, not always: cut off
+        # between two chapters, or with two lines that swapped places, the next
+        # run can renumber wrongly. Restore both from git rather than run again.
+        rekeyed = rekey(document, {key: moves[key] for key in mapping})
+        snapshot_file.write_text(json.dumps(rekeyed, indent=2, sort_keys=True) + "\n")
+        print(f"rewrote {total} citation(s) across docs/ck/, {len(mapping)} record(s) with them")
         print(
             "Re-run check_citation_drift.py --capture --game-version <build> "
             "once the rest is settled."

@@ -354,6 +354,9 @@ def rekey_snapshot(snapshot, rewrites, still_cited):
     # Which build a record kept by a capture was read from. It belongs to the
     # record, so it moves with it.
     builds = dict(snapshot.get("carried_over", {}))
+    # Which line a relocated record was captured on. It belongs to the line
+    # number, so it goes when the number does.
+    numbers = dict(snapshot.get("relocated_from", {}))
     added, removed = [], []
     for rewrite in rewrites:
         if rewrite.token in citations and rewrite.anchored in still_cited:
@@ -391,10 +394,10 @@ def rekey_snapshot(snapshot, rewrites, still_cited):
             removed.append(rewrite.token)
             citations.pop(rewrite.token, None)
             builds.pop(rewrite.token, None)
-    rekeyed = {**snapshot, "citations": citations}
-    if builds:
-        rekeyed["carried_over"] = builds
-    return rekeyed, tuple(added), tuple(removed)
+            numbers.pop(rewrite.token, None)
+    marks = {"carried_over": builds, "relocated_from": numbers}
+    rekeyed = {k: v for k, v in snapshot.items() if k not in marks} | {"citations": citations}
+    return rekeyed | {k: v for k, v in marks.items() if v}, tuple(added), tuple(removed)
 
 
 def anchored_already(path):

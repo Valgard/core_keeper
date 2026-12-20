@@ -527,6 +527,19 @@ class TestRekey:
 
         assert after["game_version"] == "1.3.0.6-6e73"
 
+    def test_the_mark_of_a_relocated_record_goes_with_its_line_number(self):
+        """`relocated_from` is about a number, and an anchored citation has none."""
+        marks = {"Pug.Other:8": "Pug.Other:5", "Pug.Other:9": "Pug.Other:6"}
+        snapshot = {
+            "citations": {"Pug.Other:8": ["int x = 1;"], "Pug.Other:9": ["}"]},
+            "relocated_from": marks,
+        }
+        rewrites = (mod.Rewrite("Pug.Other:8", "Pug.Other:Foo:Bar:3", 8, 1, True),)
+
+        after, _, _ = mod.rekey_snapshot(snapshot, rewrites, {"Pug.Other:Foo:Bar:3", "Pug.Other:9"})
+
+        assert after["relocated_from"] == {"Pug.Other:9": "Pug.Other:6"}
+
     def test_the_build_of_a_kept_record_moves_with_it(self):
         """Left under the old key, the next capture would give the text a build it is not from."""
         snapshot = {
