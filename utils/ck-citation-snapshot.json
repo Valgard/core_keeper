@@ -325,6 +325,12 @@
       "UnityEngine.Debug.LogError(\"Trying to write character as server\");",
       "}"
     ],
+    "DedicatedServer/Pug.Other:SaveManager:WriteCharacter(int):3": [
+      "UnityEngine.Debug.LogError(\"Trying to write character as server\");"
+    ],
+    "DedicatedServer/Pug.Other:SaveManager:WriteWorldInfo(int):3": [
+      "UnityEngine.Debug.LogError(\"Trying to write world info as server\");"
+    ],
     "DedicatedServer/Pug.Other:SaveSystem:OnCreate:8-10": [
       "if (CommandLineArgs.Has(\"-disableautosave\"))",
       "{",
@@ -726,6 +732,9 @@
       "}",
       "}"
     ],
+    "Pug.ECS.Conversion:DontSerializeConverter:Convert:3": [
+      "EnsureHasComponent<DontSerializeCD>();"
+    ],
     "Pug.ECS.Conversion:EntityMonoBehaviourDataConverter:Convert:1": [
       "protected override void Convert(EntityMonoBehaviourData authoring)"
     ],
@@ -792,6 +801,9 @@
     "Pug.ECS.Conversion:PugPrefabBufferConverter:Convert:8": [
       "Value = GetPrefabDependency(prefab)"
     ],
+    "Pug.ECS.Serialization:WorldDeserializer:DeserializeWorld(World, \u2026):31": [
+      "deserializationStates = DeserializationStates.SaveFileCorrupt;"
+    ],
     "Pug.ECS.Serialization:WorldDeserializer:ShouldPatch:9-12": [
       "version = *(int*)unsafePtr;",
       "if (version == 57)",
@@ -824,6 +836,9 @@
     ],
     "Pug.Other:Action:UIInteract:1": [
       "[ActionIdFieldInfo(categoryName = \"Common actions used in multiple input contexts\", friendlyName = \"UIInteract\")]"
+    ],
+    "Pug.Other:AddEchoMapMarkersToSpawnedDungeons:OnUpdate:68": [
+      "Value = math.round(item3.Value)"
     ],
     "Pug.Other:AttackSystem_36201DD2_LambdaJob_0_Job:RunWithoutJobSystem:5": [
       "RunWithoutJobSystem_0000037A$BurstDirectCall.Invoke(ref query, jobPtr);"
@@ -1030,6 +1045,9 @@
       "entityCommandBuffer.SetComponent(current2.SpawnedObject.PrimaryEntity, new InteractableObjectReferenceCD",
       "{",
       "Value = component.interactable"
+    ],
+    "Pug.Other:CustomScenePostConverter:PostConvert:71": [
+      "amount = component2.objectInfo.initialAmount"
     ],
     "Pug.Other:DefaultConvertSystem:GetNewObjectID:13": [
       "if (oldObjectId >= ObjectID.None && !previous.TryGetPropertyString((int)oldObjectId, NamePropertyId, out value2))"
@@ -1704,6 +1722,9 @@
     ],
     "Pug.Other:MapUI:CenterMapOnLocalPlayer:3": [
       "screenCoordinateOffset = screenCoordinateOffset.RoundToMultiple(0.0625f);"
+    ],
+    "Pug.Other:MapUI:CurrentMapTimestampColor:5": [
+      "uint num = (uint)(DateTimeOffset.Now.ToUnixTimeSeconds() >> 2);"
     ],
     "Pug.Other:MapUI:GetCursorScreenPosition:1": [
       "public float2 GetCursorScreenPosition()"
@@ -3119,6 +3140,9 @@
     "Pug.Other:PugDatabase:GetObjectInfo:1": [
       "public static ObjectInfo GetObjectInfo(ObjectID objectID, int variation = 0)"
     ],
+    "Pug.Other:PugDatabase:GetPrimaryPrefabEntity:10": [
+      "if ((objectInfos[i].variationIsDynamic || objectInfos[i].variation == variation) && objectInfos[i].prefabEntities.Length > 0)"
+    ],
     "Pug.Other:PugDatabase:GetRandomLoot(LootTableID, int, \u2026):18": [
       "if (!(num2 <= lootTableBank.Value.lootTables[i].guaranteedDropsLootTable[j].accumulatedDropChance))"
     ],
@@ -3935,6 +3959,9 @@
     "Pug.Other:SaveManager:SetObjectAsDiscovered:1": [
       "public bool SetObjectAsDiscovered(ObjectDataCD objectData)"
     ],
+    "Pug.Other:SaveManager:UpdateWorldInfo:3": [
+      "worldInfo[_worldId].guid = guid.Value.ToString();"
+    ],
     "Pug.Other:SaveManager:UseCustomCharacterDataProvider:5": [
       "characterData[_characterId].UpgradeIfOutdated();"
     ],
@@ -4015,6 +4042,12 @@
     "Pug.Other:SendClientInputSystem:OnUpdate:87": [
       "Manager.input.touchpadInUse = inputModule.WasButtonPressedDownThisFrame(PlayerInput.InputType.TOUCHPAD);"
     ],
+    "Pug.Other:SerializeJob:Execute:14": [
+      "using BrotliStream brotliStream = new BrotliStream(stream2, System.IO.Compression.CompressionLevel.Fastest);"
+    ],
+    "Pug.Other:SerializeObjectJob:Execute:217": [
+      "list.Add(ComponentType.ReadOnly<ModRecordSerializedBuffer>());"
+    ],
     "Pug.Other:SerializeObjectJob:Execute:243": [
       "if (batchInChunk.DidChange(ref ObjectData, serializedChunk.ChangeVersion))"
     ],
@@ -4023,6 +4056,15 @@
     ],
     "Pug.Other:SerializeObjectJob:Execute:564": [
       "EntityTransaction.SetComponentData(entity23, new MapMarkerCustomDataSerializedCD"
+    ],
+    "Pug.Other:SerializeWorldRunSystem:__AssignQueries:9": [
+      "entityQueryBuilder2 = entityQueryBuilder2.WithNone<DontSerializeCD>();"
+    ],
+    "Pug.Other:SerializeWorldSystem:FinalizeSerializeWorld:14": [
+      "if (version > 16)"
+    ],
+    "Pug.Other:SerializeWorldSystem:InitializeSerializeWorld:222": [
+      "int2 key = nativeArray5[num2].Value.RoundToInt2() >> 7;"
     ],
     "Pug.Other:ServerSystem:OnUpdate:100-107": [
       "case Command.CreateMapUI:",
@@ -4368,6 +4410,9 @@
     ],
     "Pug.Other:UIelement:isMenuOption:1": [
       "public virtual bool isMenuOption => false;"
+    ],
+    "Pug.Other:UnloadChunksTooFarAway:Execute:36": [
+      "ECB.DestroyEntity(nativeArray);"
     ],
     "Pug.Other:UnloadToSerializeWorldSystem:7-1043": [
       "public struct UnloadToSerializeWorldSystem : ISystem, ISystemCompilerGenerated",
@@ -5411,6 +5456,9 @@
     "Pug.Other:UpdateHealthFromBufferJob:Execute:299": [
       "EntityUtility.DropNewEntity(ecb, new ContainedObjectsBuffer"
     ],
+    "Pug.Other:UpdateMapPartJob:SetColorAtPosInternal:6": [
+      "if (c != TextureData[index])"
+    ],
     "Pug.Other:UpdateSubMapCommon:FilterUpdates:2": [
       "public static void FilterUpdates(in NativeArray<TileUpdateBuffer> tileUpdates, ref NativeList<TileUpdateBuffer> clearList, ref NativeList<TileUpdateBuffer> removeList, ref NativeList<TileUpdateBuffer> addList)"
     ],
@@ -6267,6 +6315,9 @@
     "PugSprite:GradientMapDataBlock:1": [
       "public class GradientMapDataBlock : ScriptableDataBlock"
     ],
+    "PugWorldGen.Dungeons:SpawnObjectsJob:Execute(DungeonAreaCD, \u2026):14": [
+      "amount = objectData.amount,"
+    ],
     "RoslynCSharp.Compiler:CompilationError:CompilationError:5": [
       "message = diagnostic.GetMessage();"
     ],
@@ -6472,6 +6523,21 @@
     "Unity.Entities:ComponentSystemGroup:OnStopRunningInternal:18": [
       "SystemBaseRegistry.CallOnStopRunning(ptr);"
     ],
+    "Unity.Entities:EntityComponentStore:CreateArchetype:158": [
+      "ptr2->ChunkCapacity = math.min(x, CalculateChunkCapacity(bufferSize, ptr2->SizeOfs, ptr2->NonZeroSizedTypesCount));"
+    ],
+    "Unity.Entities:EntityComponentStore:CreateArchetype:174": [
+      "memoryOrderings[m] = GetTypeInfo(typeIndex2).MemoryOrdering;"
+    ],
+    "Unity.Entities:EntityComponentStore:CreateArchetype:196": [
+      "ptr2->Offsets[num12] = num10;"
+    ],
+    "Unity.Entities:SerializeUtility:GenerateRemapInfo:17": [
+      "Version = 1,"
+    ],
+    "Unity.Entities:SerializeUtility:WriteArchetypes:8": [
+      "writer.Write(ptr->TypesCount - 1);"
+    ],
     "Unity.Entities:SystemBaseRegistry:SelectBurstFn:2-22": [
       "private static void SelectBurstFn(out ulong result, out ulong defeatGc, ulong burstFn, ForwardingFunc managedFn)",
       "{",
@@ -6516,6 +6582,15 @@
       "result = (ulong)(long)GCHandle.ToIntPtr(GCHandle.Alloc(managedFn));",
       "}"
     ],
+    "Unity.Entities:TypeHash:HashType:7": [
+      "value = HashTypeName(type);"
+    ],
+    "Unity.Entities:TypeManager:GetTypeName:3": [
+      "return GetTypeNamesPointer();"
+    ],
+    "Unity.Entities:TypeManager:RegisterSpecialComponents:4": [
+      "AddTypeInfoToTables(null, new TypeInfo(0, TypeCategory.ComponentData, 0, -1, 0uL, 0uL, -1, 0, 0, 0, 128, 0, -1, hasBlobRefs: false, 0, -1, 0, -1, 0, -1, 0, 0uL), \"null\", 0);"
+    ],
     "Unity.Entities:UnmanagedUpdate_000013FA$BurstDirectCall:Invoke:1": [
       "public unsafe static void Invoke(void* pSystemState)"
     ],
@@ -6535,6 +6610,9 @@
       "[UpdateInGroup(typeof(RunSimulationSystemGroup))]",
       "[CompilerGenerated]",
       "public struct SpawnEnvironmentObjectsInNewAreaSystem : ISystem, ISystemStartStop, ISystemCompilerGenerated"
+    ],
+    "WorldPatcher:PatchWorldWithPatchApplicationSystem:StartPatchingProcess:6": [
+      "FileName = Application.streamingAssetsPath + \"/Patcher/Windows/Core Keeper Patcher.exe\","
     ],
     "modio.UI:Mods:OnModManagementEvent:1": [
       "public static ModManagementEventDelegate OnModManagementEvent;"

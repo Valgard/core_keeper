@@ -190,8 +190,8 @@ icon and the name. Reading markers out of a world file is covered in [savegame f
 
 **Reading the markers of a world means reading them at runtime.** They are
 ordinary entities, so a query over the server world returns each marker with its
-transform in one pass. Recovering them from a save file instead is impractical
-for the reasons in [savegame formats](savegame-formats.md).
+transform in one pass. A save file yields them too, but only the kinds that are
+saved at all and with a byte scan to get right ([savegame formats](savegame-formats.md#worked-example-reading-map-markers-out-of-the-file)).
 
 ### Since 1.3 a user marker's icon is a data block
 
