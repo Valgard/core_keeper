@@ -1352,9 +1352,20 @@ The authority is the game's own `InventoryUtility.GetCoinValue`. moorowl's
 ItemBrowser carries a readable port of it, `GetValue`
 (`ItemBrowserPackage/Scripts/Utilities/ObjectUtility.cs`, alongside
 `GetBaseLevel` and `GetRaritySellValue`) — useful to read, but it lacks the
-upgrade-cost term of step 5 and the stack factor of step 7, and tests
-`CantBeSoldAuthoring` where the game tests `CantBeSoldCD`, which is worth knowing
-before treating it as a reference.
+upgrade-cost term of step 5 and the stack factor of step 7, and its check for
+unsellable items never fires, for the reason below.
+
+**Trap: `PugDatabase.HasComponent<T>` is always false for an authoring type.**
+It takes any `T` and asks the converted prefab entity
+(`Pug.Other:PugDatabase:HasComponent(ObjectDataCD):5`), where a converter has
+put the `*CD` component and not the authoring one. So
+`HasComponent<CantBeSoldAuthoring>(od)` compiles, throws nothing and returns
+false; ask for `CantBeSoldCD`. Measured in item-checklist on 1.3.1.3, whose copy
+of that port asked for `CantBeSoldAuthoring` and `CookedFoodAuthoring`: 6020 of
+its 8456 compared rows (all but pet skins and cattle) differed from
+`GetCoinValue`, 6017 of them dishes and three of them coins; with the two `CD`
+types none did. The missing upgrade term cost nothing there, because a catalogue
+lists upgradeable gear at variation 0.
 
 All the types involved — `LevelCD`, `CantBeSoldCD`, `CookedFoodCD`, and
 `Unity.Mathematics`' `math` and `Random` — compile inside the RoslynCSharp

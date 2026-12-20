@@ -3041,6 +3041,9 @@
     "Pug.Other:PugDatabase:GetRandomLoot(LootTableID, int, \u2026):68": [
       "num4 += lootTableBank.Value.lootTables[i].lootTable[m].weight;"
     ],
+    "Pug.Other:PugDatabase:HasComponent(ObjectDataCD):5": [
+      "return world.EntityManager.HasComponent<T>(entity);"
+    ],
     "Pug.Other:PugDatabase:UpdateEntityMonos:13": [
       "if (!(entityMono is IEntityMonoBehaviourData { ObjectInfo: { objectID: not ObjectID.None } objectInfo } entityMonoBehaviourData))"
     ],
