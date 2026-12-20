@@ -96,10 +96,23 @@ through the repair / trash / lock / move branch
 `Manager.ui.currentSelectedUIElement?.LeftClick(…)`
 (`Pug.Other:UIMouse:UpdateMouseUIInput:253`).
 
-That selection is assigned **unconditionally** (`UIManager.OnUIElementSelected`,
-`Pug.Other:UIManager:OnUIElementSelected:7`), after a deselect branch that runs
-*before* it and only for a non-`isMenuOption` predecessor
-(`Pug.Other:UIManager:OnUIElementSelected:3`). Unlike
+**No menu input cooldown stops that click.** `StartMenuInputCooldown` and
+`StartMenuActivationInputCooldown` gate `UpdateInputAndApplyToCurrentMenu`
+(`Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:3`;
+`Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:8`, which lets the
+arrows through): keyboard, controller, the right-click that is Back, and the
+sound of a left click. The left click itself is read by `UIMouse`
+(`Pug.Other:UIMouse:UpdateMouseUIInput:144`) and takes effect during either. So
+when a click puts new rows under the pointer, by a rebuild in place or a menu
+pushed on top, the second click of a double-click activates whichever row is
+there (read from the source). Let the rows ignore `OnLeftClicked` for a moment
+of unscaled time after that; with half a second, a double-click was seen to
+change nothing on the page it opened, on 1.3.1.3 on 2026-12-20.
+
+`currentSelectedUIElement` is assigned **unconditionally**
+(`UIManager.OnUIElementSelected`, `Pug.Other:UIManager:OnUIElementSelected:7`),
+after a deselect branch that runs *before* it and only for a non-`isMenuOption`
+predecessor (`Pug.Other:UIManager:OnUIElementSelected:3`). Unlike
 `DeselectAnySelectedUIElement` it never calls `DeselectAnyCurrentOption`, so it
 never clears `selectedIndex` to `-1` — but it does not leave the index alone
 either: an incoming element that reports `isMenuOption` ends in
@@ -159,6 +172,16 @@ deselected (`Pug.Other:UIManager:DeselectAnySelectedUIElement:9`), so
 `currentSelectedUIElement == null` holds the gate open and the new element is
 picked up at once; with some other element still selected and visible, the gate
 stays shut, nothing is re-derived, and that older highlight stays where it is.
+
+**Replacing a menu's rows under a resting pointer hands it the selection.** The
+row it had selected is destroyed or hidden, so the gate opens without a movement
+and the row now under the pointer is selected. It replaces a row your code
+selected through `RadicalMenu.SelectOptionIndex`, which moves the menu's index
+and leaves `currentSelectedUIElement` on the old row (read from the source).
+Selecting yours again each time kept it while the pointer rested, in game on
+1.3.1.3 on 2026-12-20. Stop when the pointer moves, the wheel turns, a click
+arrives or an arrow key is pressed, as the tested code does (those ends were not
+seen); without the last, the arrow keys do nothing.
 
 A second call site skips the gate entirely
 (`Pug.Other:UIMouse:UpdateMouseUIInput:78`): the gamepad's own "jump the pointer
@@ -1058,10 +1081,20 @@ multiplayer another player can trigger one. Treat a dialog as something that
 already asked for.
 
 The same single `centerPopUpText` is shared by every popup in the game, which is
-the other half of this: a second sequence started while yours is live replaces
-its text without touching the buttons already on screen. That produces a dialog
-reading one thing and acting as another — the failure is invisible until someone
-presses the button.
+the other half of this: a second sequence that is not refused while yours is
+unanswered takes it over. Your callback is overwritten and never called, not
+even with a cancel (`Pug.Other:PopUpText:StartNewDisplaySequence:8`), and the
+yes button gets the newcomer's hold-to-confirm and pops-all-menus settings.
+
+- **With a callback of its own**, text and callback are the new ones, but the
+  captions on screen can stay yours: `UpdateOptionTexts` stores the new ones
+  without drawing them (`Pug.Other:RadicalPopUpMenu:UpdateOptionTexts:18`), and
+  the redraw compares the stored caption with itself and skips
+  (`Pug.Other:PugText:HasCorrectGlyphs:3-6`, 1.3.1.3). Seen in game on
+  2026-08-30, before 1.3: confirming on a "delete" button restarted the game.
+- **Without one**, the new text fades out by itself after `staticTime`
+  (`Pug.Other:PopUpText:Co_FadeIn:8-18`) and your buttons stay, bare; pressing
+  one closes the popup and tells nobody (read from the source).
 
 **The screen underneath is never told the dialog is there.** The shared popup,
 `Pop Up Menu` under `Pop Up Text` (`Global Objects (Main Manager).prefab`),
@@ -1121,6 +1154,35 @@ inside the pop, from `RadicalPopUpMenu.Deactivate`
 from the callback re-enters the stack mid-pop, which is the trap above; defer it
 the same way. Updating the screen's own state there is fine. Read from the
 source, not checked in game.
+
+### Leaving a world closes every menu twice
+
+`LoadManager.ExitGame` pops all menus while the world is still there
+(`Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):12`). After the
+fade, the unload of the old scene
+(`Pug.Other:LoadManager:UnloadCurrentScene:21`) fades out the shared popup and
+pops all menus again (`Pug.Other:MenuManager:OnSceneUnload:3-4`). An open dialog
+goes with the first pass, one raised in between and not answered by then with
+the second — and one put off until after a menu's `Deactivate`, as [the trap above](#reusing-cks-restart-required-dialog)
+advises, is raised exactly there. Its callback gets a `PopupResponse` whose
+`IsCancel` is true, just as when the player cancels
+(`Pug.Other:RadicalPopUpMenu:Deactivate:4-6`). After a network error the same
+popup then shows the reason, once the title scene is loaded
+(`Pug.Other:LoadManager:ImmediateSceneLoadCompleted:3-6`). Entering a world
+closes the menus twice as well (`Pug.Other:LoadManager:LoadMainScene:3-7`).
+
+That much is read from the source. Seen on 1.3.1.3 on 2026-12-20, with a
+dedicated server stopped under a client with a mod's menu open: all menus closed
+at once, with and without a sub-menu on top. A dialog the mod had put off by a
+few frames appeared once each time; in the run with the sub-menu it was gone
+when the message about the connection came.
+
+**`PopAllMenus` does not deactivate every menu it removes.** It stops after the
+first menu from the top with `popsOtherActiveMenus`, the default, and clears the
+rest of the stack (`Pug.Other:MenuManager:PopAllMenus:3-12`). The menus there
+got `Deactivate(pop: false)` if one with that flag covered them
+(`Pug.Other:MenuManager:PushMenu(RadicalMenu):9-11`), and none gets `pop: true`,
+so cleanup a screen does only then is skipped while its sub-menu is open.
 
 ### The confirm dialog has two independent hardening levels
 
@@ -2416,13 +2478,25 @@ itself.** It reads the input, then hands every case to a method on the top menu
 therefore owns the input, and a `RadicalMenu` subclass can reinterpret it by
 overriding what the dispatcher calls. What is reachable:
 
-| Lever | Line | Reachable from a mod |
+| Lever | Where | Reachable from a mod |
 |---|---|---|
-| `RadicalMenu.SelectNextIndex` / `SelectPrevIndex` | 342769 / 342791 | **`public virtual`** — override to reinterpret ↑/↓ |
-| `RadicalMenu.OnCloseMenuRequest` | 342869 | **`public virtual`** — return `false` to swallow Escape/B without popping |
-| `RadicalMenuOption.CanBeDeselected` | 343096 | **`public virtual`**, default `true`, **no override anywhere in Pug.Other** |
-| `RadicalMenu.SkimLeft` / `SkimRight` | 342995 / 342977 | `internal`, not virtual — **unreachable**; they forward to the *option*'s `OnSkimLeft/Right`, which is the way in |
-| `RadicalMenu.CanChangeIndex` | 342949 | `protected`, not virtual — callable, not overridable |
+| `RadicalMenu.SelectNextIndex` / `SelectPrevIndex` | `Pug.Other:RadicalMenu:SelectNextIndex:1` / `Pug.Other:RadicalMenu:SelectPrevIndex:1` | **`public virtual`** — override to reinterpret ↑/↓ |
+| `RadicalMenu.OnCloseMenuRequest` | `Pug.Other:RadicalMenu:OnCloseMenuRequest:1` | **`public virtual`** — return `false` to swallow Escape/B without popping |
+| `RadicalMenuOption.CanBeDeselected` | `Pug.Other:RadicalMenuOption:CanBeDeselected:1` | **`public virtual`**, default `true`, **no override anywhere in Pug.Other** |
+| `RadicalMenu.SkimLeft` / `SkimRight` | `Pug.Other:RadicalMenu:SkimLeft:1` / `Pug.Other:RadicalMenu:SkimRight:1` | `internal`, not virtual — **unreachable**; they forward to the *option*'s `OnSkimLeft/Right`, which is the way in |
+| `RadicalMenu.CanChangeIndex` | `Pug.Other:RadicalMenu:CanChangeIndex:1` | `protected`, not virtual — callable, not overridable |
+
+**Returning `false` from `OnCloseMenuRequest` skips the sound and the activation
+cooldown along with the pop**
+(`Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:31-35`). An override
+that handles Back itself, say from a page to a list in the same screen, has to
+add them (used on 1.3.1.3 on 2026-12-20; Esc was seen to lead back, the sound
+was not noted):
+
+```csharp
+AudioManager.SfxUI(SfxID.FIXME_menu_select, 0.4f, reuse: false, 1f, 0f, playOnGamepad: true);
+Manager.input.StartMenuActivationInputCooldown();
+```
 
 **Vanilla does this itself.** `RadicalCreditsMenu` overrides
 `SelectNextIndex`/`SelectPrevIndex`
@@ -2635,10 +2709,11 @@ of remembered state, with hover, sound and activation coming from CK. Reserve
 the non-`menuOption` shape for elements that are genuinely *not* navigation
 targets, which is what CK uses it for.
 
-### Two menu sounds share one `SfxID`, and neither belongs to the click
+### Three menu sounds share one `SfxID`, and none belongs to the click
 
-The game has a single menu sound effect, `SfxID.FIXME_menu_select`, played from
-eight call sites. Pitch is what separates the two things it means:
+`MenuManager` and `RadicalMenu` play a single sound effect,
+`SfxID.FIXME_menu_select`, from eight call sites; other classes play the same id
+directly. Pitch is what separates the three things it means here:
 
 - **Selection**, pitch 1.0 — `MenuManager.SelectOption`
   (`Pug.Other:MenuManager:SelectOption:10`) and the four directional-navigation
@@ -2652,6 +2727,8 @@ eight call sites. Pitch is what separates the two things it means:
   (`Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:1`), and
   `RadicalMenu.Activate` for a menu that sets `playSoundOnActivate`
   (`Pug.Other:RadicalMenu:Activate:6`).
+- **Back**, pitch **0.4**, only when it pops the menu —
+  `Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:33`.
 
 The activation branch is the one worth reading closely:
 
@@ -3147,6 +3224,33 @@ be defended from your own class at all. `RadicalMenu.SelectNextIndex` does carry
 its own `menuOptions.Count <= 0` check
 (`Pug.Other:RadicalMenu:SelectNextIndex:11`), which is why up/down alone can
 look safe while the screen still dies on open.
+
+### With nothing selected and nothing selectable, an arrow key hangs the game
+
+That count check does not cover a menu whose options are all inactive or greyed
+out. `SelectNextIndex` and `SelectPrevIndex` (up and down, or left and right
+with `placeOptionsHorizontally`) step on until they reach a selectable option or
+the one they started from (`Pug.Other:RadicalMenu:SelectNextIndex:15-19`,
+`Pug.Other:RadicalMenu:SelectPrevIndex:15-19`), and with `selectedIndex == -1`
+there is none they started from. That is the initial value, which stays when a
+menu opens with every option inactive; the mouse brings it back, on opening
+(`Pug.Other:RadicalMenu:Activate:25-28`) and whenever the pointer leaves the
+options. Override both and return `false` while no option reports
+`IsSelectionEnabled()`. `useUIElementsForNavigation` returns before the loop.
+Read from the source, not provoked in game.
+
+### A shrinking list with a remembered index throws
+
+`CanChangeIndex` reads `menuOptions[selectedIndex]` for every index but -1, with
+no range check (`Pug.Other:RadicalMenu:CanChangeIndex:3-6`).
+`SelectOptionIndex`, `DeselectAnyCurrentOption` and the two methods above ask it
+first, and `Activate` gets there on each of its branches, the one for an index
+out of range included (`Pug.Other:RadicalMenu:Activate:25-47`). `SkimLeft` and
+`SkimRight` throw at a read of their own
+(`Pug.Other:RadicalMenu:SkimLeft:10-12`). Before a rebuild with fewer rows, set
+`selectedIndex = -1` in your subclass, or call the public
+`DeselectAnyCurrentOption` while the old rows are still listed. Read from the
+source.
 
 ## Options that exist but cannot be changed right now
 

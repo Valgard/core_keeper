@@ -1574,6 +1574,25 @@
     "Pug.Other:ListConnectedPlayers:Update:29": [
       "else if (menuType == PlayersListType.UNASSIGN_ADMIN)"
     ],
+    "Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):12": [
+      "Manager.menu.PopAllMenus();"
+    ],
+    "Pug.Other:LoadManager:ImmediateSceneLoadCompleted:3-6": [
+      "if (loadedEntry.sceneName == \"Title\" && errorExitReason != null)",
+      "{",
+      "yield return null;",
+      "DisplayErrorExitReason();"
+    ],
+    "Pug.Other:LoadManager:LoadMainScene:3-7": [
+      "Manager.menu.PopAllMenus();",
+      "Manager.camera.ShowHUD(show: false);",
+      "float num = 2f;",
+      "Manager.music.FadeOutVolume(num);",
+      "Manager.load.QueueScene(\"Main\", num, 1.5f, FadePresets.blackToBlack);"
+    ],
+    "Pug.Other:LoadManager:UnloadCurrentScene:21": [
+      "Manager.menu?.OnSceneUnload();"
+    ],
     "Pug.Other:LookupEquipmentUpdateData:containedObjectsBufferLookup:2": [
       "public BufferLookup<ContainedObjectsBuffer> containedObjectsBufferLookup;"
     ],
@@ -1919,10 +1938,26 @@
       "{",
       "}"
     ],
+    "Pug.Other:MenuManager:OnSceneUnload:3-4": [
+      "centerPopUpText.FadeOutCurrentDisplaySequence(1f);",
+      "PopAllMenus();"
+    ],
     "Pug.Other:MenuManager:PopAllMenus:11": [
       "Manager.ui.EnableTemporarilyDisabledGameplayUI();"
     ],
     "Pug.Other:MenuManager:PopAllMenus:12": [
+      "menuStack.Clear();"
+    ],
+    "Pug.Other:MenuManager:PopAllMenus:3-12": [
+      "while (menuStackCount > 0)",
+      "{",
+      "DeactivateTopMenu(pop: true, fx: false);",
+      "if (menuStack.Pop().popsOtherActiveMenus)",
+      "{",
+      "break;",
+      "}",
+      "}",
+      "Manager.ui.EnableTemporarilyDisabledGameplayUI();",
       "menuStack.Clear();"
     ],
     "Pug.Other:MenuManager:PopMenu:4": [
@@ -1932,6 +1967,11 @@
       "if (menuStack.Count > 0 && radicalMenu.popsOtherActiveMenus)",
       "{",
       "ActivateTopMenu();"
+    ],
+    "Pug.Other:MenuManager:PushMenu(RadicalMenu):9-11": [
+      "if (topMenu != null && newMenu.popsOtherActiveMenus)",
+      "{",
+      "DeactivateTopMenu(pop: false);"
     ],
     "Pug.Other:MenuManager:PushMenu(RadicalMenu):9-16": [
       "if (topMenu != null && newMenu.popsOtherActiveMenus)",
@@ -1986,6 +2026,19 @@
     "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:15": [
       "AttemptToPlayMenuSfx(SfxID.FIXME_menu_select, 0.6f, 0f, reuse: false);"
     ],
+    "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:3": [
+      "if (!Manager.input.IsMenuInputEnabled())"
+    ],
+    "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:31-35": [
+      "else if (topMenu.OnCloseMenuRequest() && (topMenu.backClosesMenu || menuStackCount > 1))",
+      "{",
+      "AudioManager.SfxUI(SfxID.FIXME_menu_select, 0.4f, reuse: false, 1f, 0f, playOnGamepad: true);",
+      "Manager.input.StartMenuActivationInputCooldown();",
+      "PopMenu();"
+    ],
+    "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:33": [
+      "AudioManager.SfxUI(SfxID.FIXME_menu_select, 0.4f, reuse: false, 1f, 0f, playOnGamepad: true);"
+    ],
     "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:52": [
       "AttemptToPlayMenuSfx(SfxID.FIXME_menu_select);"
     ],
@@ -1997,6 +2050,9 @@
     ],
     "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:73": [
       "AttemptToPlayMenuSfx(SfxID.FIXME_menu_select);"
+    ],
+    "Pug.Other:MenuManager:UpdateInputAndApplyToCurrentMenu:8": [
+      "if (!Manager.input.IsMenuActivationInputOnCooldown())"
     ],
     "Pug.Other:MenuManager:menuHelperButtons:1": [
       "public MenuHelperButtons menuHelperButtons;"
@@ -3004,6 +3060,19 @@
     "Pug.Other:PopUpOption:Update:3": [
       "if (_isHoldingToConfirm && (Manager.input.IsMenuInteractButtonPressed() || Manager.input.IsMenuMouseInteractButtonPressed()))"
     ],
+    "Pug.Other:PopUpText:Co_FadeIn:8-18": [
+      "if (!isQuestionDialogue)",
+      "{",
+      "if (_useUnscaledTime)",
+      "{",
+      "yield return Yielders.PauseUnscaled(_staticTime);",
+      "}",
+      "else",
+      "{",
+      "yield return Yielders.Pause(_staticTime);",
+      "}",
+      "yield return Co_FadeOut();"
+    ],
     "Pug.Other:PopUpText:OnPopupActivated:3-4": [
       "OptionPressed(response);",
       "Manager.menu.PopMenu();"
@@ -3019,6 +3088,9 @@
     ],
     "Pug.Other:PopUpText:StartNewDisplaySequence:3": [
       "if (_priority > priority && textBackground.gameObject.activeSelf)"
+    ],
+    "Pug.Other:PopUpText:StartNewDisplaySequence:8": [
+      "_optionsCallback = optionsCallback;"
     ],
     "Pug.Other:PrefsManager:Init:53": [
       "Manager.filesystemManager.Backup();"
@@ -3296,6 +3368,12 @@
     "Pug.Other:PugText:Clear:22": [
       "base.gameObject.SetActive(value: false);"
     ],
+    "Pug.Other:PugText:HasCorrectGlyphs:3-6": [
+      "if (prevLanguage == Manager.prefs.language && textString == text && !FormatFieldsAreDifferent() && prevOrderInLayer == style.orderInLayer && System.Math.Abs(prevMaxWidth - maxWidth) < Mathf.Epsilon)",
+      "{",
+      "return glyphs.Count > 0;",
+      "}"
+    ],
     "Pug.Other:PugText:OnDestroy:1": [
       "private void OnDestroy()"
     ],
@@ -3490,6 +3568,37 @@
     "Pug.Other:RadicalMainMenuOption_Singleplayer:OnActivated:4": [
       "Manager.networking.OfflineSession = _forceOffline;"
     ],
+    "Pug.Other:RadicalMenu:Activate:25-28": [
+      "if (Manager.input.SystemIsUsingMouse())",
+      "{",
+      "DeselectAnyCurrentOption(playEffect: false);",
+      "}"
+    ],
+    "Pug.Other:RadicalMenu:Activate:25-47": [
+      "if (Manager.input.SystemIsUsingMouse())",
+      "{",
+      "DeselectAnyCurrentOption(playEffect: false);",
+      "}",
+      "else if (rememberSelectedIndex)",
+      "{",
+      "if (selectedIndex != MathUtilities.Clamp(selectedIndex, 0, menuOptions.Count - 1))",
+      "{",
+      "SelectOptionIndex(num);",
+      "}",
+      "else if (menuOptions[selectedIndex].GetActiveStateInCurrentScene() == OptionActiveState.ACTIVE)",
+      "{",
+      "SelectOptionIndex(selectedIndex);",
+      "}",
+      "else",
+      "{",
+      "SelectOptionIndex(num);",
+      "}",
+      "}",
+      "else if (num >= 0)",
+      "{",
+      "SelectOptionIndex(num);",
+      "}"
+    ],
     "Pug.Other:RadicalMenu:Activate:29-42": [
       "else if (rememberSelectedIndex)",
       "{",
@@ -3527,6 +3636,15 @@
     "Pug.Other:RadicalMenu:CanActivateCurrentOption:1": [
       "public bool CanActivateCurrentOption()"
     ],
+    "Pug.Other:RadicalMenu:CanChangeIndex:1": [
+      "protected bool CanChangeIndex()"
+    ],
+    "Pug.Other:RadicalMenu:CanChangeIndex:3-6": [
+      "if (selectedIndex != -1)",
+      "{",
+      "return menuOptions[selectedIndex].CanBeDeselected();",
+      "}"
+    ],
     "Pug.Other:RadicalMenu:Deactivate:3-5": [
       "Manager.menu.EnableDefaultMapCategory();",
       "base.gameObject.SetActive(value: false);",
@@ -3544,6 +3662,9 @@
     "Pug.Other:RadicalMenu:GetSelectedMenuOption:1": [
       "public RadicalMenuOption GetSelectedMenuOption()"
     ],
+    "Pug.Other:RadicalMenu:OnCloseMenuRequest:1": [
+      "public virtual bool OnCloseMenuRequest()"
+    ],
     "Pug.Other:RadicalMenu:OnEnable:4-8": [
       "if (_startCalled && shouldRenderDescendants)",
       "{",
@@ -3554,8 +3675,18 @@
     "Pug.Other:RadicalMenu:SelectIndexInDirection:1": [
       "public bool SelectIndexInDirection(Direction.Id direction)"
     ],
+    "Pug.Other:RadicalMenu:SelectNextIndex:1": [
+      "public virtual bool SelectNextIndex()"
+    ],
     "Pug.Other:RadicalMenu:SelectNextIndex:11": [
       "if (menuOptions.Count <= 0)"
+    ],
+    "Pug.Other:RadicalMenu:SelectNextIndex:15-19": [
+      "int num = (selectedIndex + 1) % menuOptions.Count;",
+      "while (num != selectedIndex && !menuOptions[num].IsSelectionEnabled())",
+      "{",
+      "num = (num + 1) % menuOptions.Count;",
+      "}"
     ],
     "Pug.Other:RadicalMenu:SelectOptionIndex:1-21": [
       "public bool SelectOptionIndex(int index)",
@@ -3595,8 +3726,23 @@
     "Pug.Other:RadicalMenu:SelectOptionIndex:7": [
       "if (selectedIndex == index)"
     ],
+    "Pug.Other:RadicalMenu:SelectPrevIndex:1": [
+      "public virtual bool SelectPrevIndex()"
+    ],
+    "Pug.Other:RadicalMenu:SelectPrevIndex:15-19": [
+      "int num = MathUtilities.Negmod(selectedIndex - 1, menuOptions.Count);",
+      "while (num != selectedIndex && !menuOptions[num].IsSelectionEnabled())",
+      "{",
+      "num = MathUtilities.Negmod(num - 1, menuOptions.Count);",
+      "}"
+    ],
     "Pug.Other:RadicalMenu:SkimLeft:1": [
       "internal bool SkimLeft()"
+    ],
+    "Pug.Other:RadicalMenu:SkimLeft:10-12": [
+      "if (selectedIndex >= 0)",
+      "{",
+      "return menuOptions[selectedIndex].OnSkimLeft();"
     ],
     "Pug.Other:RadicalMenu:SkimRight:1": [
       "internal bool SkimRight()"
@@ -3615,6 +3761,9 @@
     ],
     "Pug.Other:RadicalMenuOption:Awake:4": [
       "menuOptionEffects = GetComponentsInChildren<PugTextEffectMenuOption>(includeInactive: true);"
+    ],
+    "Pug.Other:RadicalMenuOption:CanBeDeselected:1": [
+      "public virtual bool CanBeDeselected()"
     ],
     "Pug.Other:RadicalMenuOption:IsSelected:1-4": [
       "public bool IsSelected()",
@@ -3699,6 +3848,14 @@
       "if (!popUpText.IsOptionPressed)",
       "{",
       "popUpText.OptionPressed(value: false);"
+    ],
+    "Pug.Other:RadicalPopUpMenu:Deactivate:4-6": [
+      "if (!popUpText.IsOptionPressed)",
+      "{",
+      "popUpText.OptionPressed(value: false);"
+    ],
+    "Pug.Other:RadicalPopUpMenu:UpdateOptionTexts:18": [
+      "popUpText.Options[i].labelText.SetText(flag ? optionTexts[i] : \"\");"
     ],
     "Pug.Other:RecipeInfo:requiredObjectsToCraft:1": [
       "public List<CraftingObject> requiredObjectsToCraft => _objectInfo.requiredObjectsToCraft;"
@@ -4160,6 +4317,9 @@
     ],
     "Pug.Other:UIMouse:UpdateMouseUIInput:130": [
       "Manager.input.touchpadInUse = singleplayerInputModule.WasButtonPressedDownThisFrame(PlayerInput.InputType.TOUCHPAD);"
+    ],
+    "Pug.Other:UIMouse:UpdateMouseUIInput:144": [
+      "flag3 = Manager.input.IsMenuMouseInteractButtonDown();"
     ],
     "Pug.Other:UIMouse:UpdateMouseUIInput:148": [
       "if (!flag2 && (flag || flag3 || prevPointerPosition != pointer.localPosition || Manager.ui.currentSelectedUIElement == null || !Manager.ui.currentSelectedUIElement.isVisibleOnScreen || uIelement2 == null))"

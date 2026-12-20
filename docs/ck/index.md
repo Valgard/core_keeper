@@ -140,6 +140,10 @@ symptom, not the topic.
 | Text vanishes in every menu after a mod's screen was opened a few times | [UI framework](ui-framework.md#destroying-a-text-that-still-holds-glyphs-drains-the-shared-pool) — destroyed texts drain the shared glyph pool |
 | Typing inserts at the wrong position in a text field | [UI framework](ui-framework.md#glyph-positions-are-not-string-positions) — glyph positions are not string positions |
 | A held key repeats for the game and fires once for your patch | [UI framework](ui-framework.md#the-typing-path-repeats-keys-on-a-timer-of-its-own) — the typing path has a repeat timer of its own |
+| A double-click in your menu also changes a setting on the page it opened, or the row under a resting pointer is selected instead of yours | [UI framework](ui-framework.md#how-uimouse-picks-and-selects-an-element) — no input cooldown stops a click, and a rebuild hands the selection to the pointer |
+| The game hangs on an arrow key in your menu | [UI framework](ui-framework.md#with-nothing-selected-and-nothing-selectable-an-arrow-key-hangs-the-game) — nothing is selected, no option can be, and the search for one never ends |
+| Your menu throws in `RadicalMenu.CanChangeIndex`, `SkimLeft` or `SkimRight` after its list got shorter | [UI framework](ui-framework.md#a-shrinking-list-with-a-remembered-index-throws) — the remembered index lies past the end |
+| Your dialog vanishes unanswered when the connection drops or the player leaves the world | [UI framework](ui-framework.md#leaving-a-world-closes-every-menu-twice) — the game closes all menus twice: an open dialog goes with the first pass, one raised in between with the second |
 | Players are blocked from joining your server | [Multiplayer and server](multiplayer-and-server.md), [Mod anatomy](mod-anatomy.md) — `requiredOn` |
 | "Game version mismatch" between client and server | [Multiplayer and server](multiplayer-and-server.md) — a mod-set mismatch, or a hash moved by a new ghost prefab or `IRpcCommand`; neither names a mod |
 | Dedicated server fails to generate a world | [Multiplayer and server](multiplayer-and-server.md) — the server renders, so `-nographics` breaks it |
