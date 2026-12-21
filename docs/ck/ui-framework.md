@@ -1357,6 +1357,73 @@ at once, with and without a sub-menu on top. A dialog the mod had put off by a
 few frames appeared once each time; in the run with the sub-menu it was gone
 when the message about the connection came.
 
+**To have a dialog follow that message instead, raise it only once the shared
+popup is free and no scene change is under way — on top of the few frames that
+take it off the `Deactivate` call stack.** Four conditions mark the stretch;
+they overlap, and after a dropped connection each takes over before the one
+before it lets go, in this order. The exit flag: in a world, `ExitGame` sets
+`SceneHandler.playerWantsToExitToTitle` right after its `PopAllMenus`
+(`Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):19`), and
+`UpdateExitingToTitle` clears it as it queues the title scene
+(`Pug.Other:SceneHandler:UpdateExitingToTitle:17-23`) — not while the player is
+dead outside hardcore or teleporting, which keeps it standing
+(`Pug.Other:SceneHandler:UpdateExitingToTitle:12-15`). The queue:
+`LoadManager.IsLoading` is true while a scene is queued
+(`Pug.Other:LoadManager:IsLoading:3`). The black screen: the queue is emptied
+when the old scene is unloaded, before the new one has loaded
+(`Pug.Other:LoadManager:LateUpdate:5-9`,
+`Pug.Other:LoadManager:ProcessLoadingQueueAndLoadNextScene:3-4`), while the
+screen stays black until the new scene is ready
+(`Pug.Other:LoadManager:LoadSceneImmediately:6-7`,
+`Pug.Other:LoadManager:LateUpdate:11-15`) — and the reason for the drop is
+raised in exactly that stretch, a frame after the load
+(`Pug.Other:LoadManager:ImmediateSceneLoadCompleted:3-6`). A check of the queue
+alone lets a dialog in ahead of the message, which then takes it over.
+`IsScreenBlack` covers the stretch and `IsScreenFadingOut` does not: a fade from
+black to black ends at the next update
+(`Pug.UnityExtensions:Fader:UpdateFadeValue:8-10`), and its direction then reads
+`None`. The game's own `IsScreenFadingOutOrBlack`
+(`Pug.Other:LoadManager:IsScreenFadingOutOrBlack:3-5`) covers this and the fade
+before it. Last, the message itself: a dialog with buttons sits in the menu
+stack as `POP_UP` until it is answered
+(`Pug.Other:PopUpText:StartNewDisplaySequence:12-19`,
+`Pug.Other:MenuManager:ShowPopUpMenu:10`), which
+`MenuManager.HasMenuInStack(RadicalMenu.MenuType.POP_UP)` reads. A message
+without buttons pushes no menu and is not held for; a dialog raised over it
+takes it over, unless the priority check above refuses it.
+
+**Whether the game or the player cancelled is not in the response, and where
+else it shows depends on the pass.** Both arrive as the same cancel — when the
+game's arrives at all: a dialog under a menu with `popsOtherActiveMenus` is
+cleared without one, as the next paragraph shows. The first pass's arrives
+inside `PopAllMenus`, before the exit flag is set
+(`Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):12-19`). After a
+dropped connection `Manager.networking.connectionFailed` is already set by then
+(`Pug.Other:LoadManager:ExitGameOnNetworkError(string, …):10-11`); otherwise the
+callback sees nothing yet, and when the game leaves a world, the flag stands or
+the title is queued by the next frame. The second pass's cancel arrives from the
+unload while the scene is still queued, and the queue is emptied later in the
+same `LateUpdate` (`Pug.Other:LoadManager:LateUpdate:8-9`): the callback sees
+it, a frame later nothing is left. A dialog held as above is never open in that
+pass, the first having closed it. Entering a world through `LoadMainScene` reads
+like the first pass, since its scene is queued right after its own `PopAllMenus`
+(`Pug.Other:LoadManager:LoadMainScene:3-7`). Accepting an invitation at the
+title screen does not: it closes all menus and joins without queuing anything
+(`Pug.Other:NetworkingManager:Update:3-9`), so its cancel reads as the player's.
+A check that re-raises a dialog after such a cancel therefore looks a frame
+later for the first pass and in the callback for the second. A player's cancel
+just as a scene change begins is taken for the game's, which costs one more
+question.
+
+Seen on 1.3.1.3 on 2026-12-21, again with a dedicated server stopped under a
+client: a dialog held this way — and then given the usual few frames — appeared
+on the title screen only after the player had answered the message about the
+connection, both when it had been put off and when it was already open as the
+connection dropped: closed then by the first pass, recognised as the game's a
+frame later and raised again. Each hold first met the queued scene; which
+condition held it in which later frame was not recorded, so the black screen's
+own share is read from the source, not seen.
+
 **`PopAllMenus` does not deactivate every menu it removes.** It stops after the
 first menu from the top with `popsOtherActiveMenus`, the default, and clears the
 rest of the stack (`Pug.Other:MenuManager:PopAllMenus:3-12`). The menus there

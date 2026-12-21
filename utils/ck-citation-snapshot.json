@@ -1784,11 +1784,54 @@
     "Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):12": [
       "Manager.menu.PopAllMenus();"
     ],
+    "Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):12-19": [
+      "Manager.menu.PopAllMenus();",
+      "if (Manager.sceneHandler.isInGame)",
+      "{",
+      "UnityEngine.Debug.Log(\"LoadManager.ExitGame: Exiting from inGame.\");",
+      "Manager.music.FadeOutVolume(1.4f);",
+      "if (Manager.sceneHandler != null)",
+      "{",
+      "Manager.sceneHandler.playerWantsToExitToTitle = true;"
+    ],
+    "Pug.Other:LoadManager:ExitGame(CameraSceneFader.FadeSettings):19": [
+      "Manager.sceneHandler.playerWantsToExitToTitle = true;"
+    ],
+    "Pug.Other:LoadManager:ExitGameOnNetworkError(string, \u2026):10-11": [
+      "Manager.networking.connectionFailed = true;",
+      "ExitGame(fadeSettings);"
+    ],
     "Pug.Other:LoadManager:ImmediateSceneLoadCompleted:3-6": [
       "if (loadedEntry.sceneName == \"Title\" && errorExitReason != null)",
       "{",
       "yield return null;",
       "DisplayErrorExitReason();"
+    ],
+    "Pug.Other:LoadManager:IsLoading:3": [
+      "return loadingQueue != null;"
+    ],
+    "Pug.Other:LoadManager:IsScreenFadingOutOrBlack:3-5": [
+      "if (!IsScreenFadingOut())",
+      "{",
+      "return IsScreenBlack();"
+    ],
+    "Pug.Other:LoadManager:LateUpdate:11-15": [
+      "else if (sceneHandlerMarkedAsReady)",
+      "{",
+      "sceneHandlerMarkedAsReady = false;",
+      "SetCpuLoadPriority(prioritizeLoading: false);",
+      "FadeIn();"
+    ],
+    "Pug.Other:LoadManager:LateUpdate:5-9": [
+      "if (IsLoadingAndScreenBlack() && Manager.ecs.CanUnloadScene())",
+      "{",
+      "SetCpuLoadPriority(prioritizeLoading: true);",
+      "UnloadCurrentScene();",
+      "ProcessLoadingQueueAndLoadNextScene();"
+    ],
+    "Pug.Other:LoadManager:LateUpdate:8-9": [
+      "UnloadCurrentScene();",
+      "ProcessLoadingQueueAndLoadNextScene();"
     ],
     "Pug.Other:LoadManager:LoadMainScene:3-7": [
       "Manager.menu.PopAllMenus();",
@@ -1796,6 +1839,14 @@
       "float num = 2f;",
       "Manager.music.FadeOutVolume(num);",
       "Manager.load.QueueScene(\"Main\", num, 1.5f, FadePresets.blackToBlack);"
+    ],
+    "Pug.Other:LoadManager:LoadSceneImmediately:6-7": [
+      "sceneFader.ReInit(0f, sceneFader.fadeFunction, GetFaderTime());",
+      "FadeOut();"
+    ],
+    "Pug.Other:LoadManager:ProcessLoadingQueueAndLoadNextScene:3-4": [
+      "LoadingQueueEntry loadingQueueEntry = loadingQueue;",
+      "loadingQueue = null;"
     ],
     "Pug.Other:LoadManager:UnloadCurrentScene:21": [
       "Manager.menu?.OnSceneUnload();"
@@ -2268,6 +2319,9 @@
     ],
     "Pug.Other:MenuManager:SelectOption:9": [
       "topMenu.SelectOptionIndex(indexForOption);"
+    ],
+    "Pug.Other:MenuManager:ShowPopUpMenu:10": [
+      "PushMenu(RadicalMenu.MenuType.POP_UP);"
     ],
     "Pug.Other:MenuManager:TrySetInputText:1": [
       "private void TrySetInputText(bool success, string input)"
@@ -2746,6 +2800,15 @@
     ],
     "Pug.Other:NetworkingManager:StartServer:5": [
       "if (OfflineSession || !impl.isInitialized)"
+    ],
+    "Pug.Other:NetworkingManager:Update:3-9": [
+      "if (!string.IsNullOrEmpty(pendingJoin) && Manager.sceneHandler.isTitle && !Manager.load.IsLoading())",
+      "{",
+      "string sessionId = pendingJoin;",
+      "pendingJoin = null;",
+      "Manager.menu.PopAllMenus();",
+      "OfflineSession = false;",
+      "JoinSessionDirect(sessionId, checkPrivileges: true);"
     ],
     "Pug.Other:PaintToolSlot:1": [
       "public class PaintToolSlot : PlaceObjectSlot"
@@ -3434,6 +3497,16 @@
     ],
     "Pug.Other:PopUpText:OptionPressed(PopupResponse):9": [
       "_optionsCallback?.Invoke(value);"
+    ],
+    "Pug.Other:PopUpText:StartNewDisplaySequence:12-19": [
+      "if (_optionsCallback != null)",
+      "{",
+      "if (options == null)",
+      "{",
+      "UnityEngine.Debug.LogError(\"PopUpText.StartNewDisplaySequence: options callback is defined but no options! Aborting.\");",
+      "return;",
+      "}",
+      "Manager.menu.ShowPopUpMenu(options);"
     ],
     "Pug.Other:PopUpText:StartNewDisplaySequence:19": [
       "Manager.menu.ShowPopUpMenu(options);"
@@ -4504,6 +4577,21 @@
     ],
     "Pug.Other:SceneHandler:Awake:46": [
       "Manager.networking.Connect(default(ServerConnectionInfo), delegate(bool b)"
+    ],
+    "Pug.Other:SceneHandler:UpdateExitingToTitle:12-15": [
+      "if ((componentData.HasAnyState(PlayerStateEnum.Death) && !componentData2.IsHardcore()) || componentData.HasAnyState(PlayerStateEnum.Teleporting))",
+      "{",
+      "return;",
+      "}"
+    ],
+    "Pug.Other:SceneHandler:UpdateExitingToTitle:17-23": [
+      "Manager.load.QueueScene(\"Title\", 1f, 0.5f, FadePresets.blackToBlack, setFadeValueTo1: false, 1);",
+      "if (player != null)",
+      "{",
+      "player.SetInvincibility(value: true);",
+      "player.inputModule.DisableInputFor();",
+      "}",
+      "playerWantsToExitToTitle = false;"
     ],
     "Pug.Other:SeederSlot:PlaceItem:1": [
       "private static void PlaceItem(ref NativeList<PlacementHandler.EntityAndInfoFromPlacement> entitiesToSeed, in EquipmentUpdateAspect equipmentUpdateAspect, EquipmentUpdateSharedData equipmentUpdateSharedData, LookupEquipmentUpdateData equipmentUpdateLookupData)"
@@ -6085,6 +6173,11 @@
     ],
     "Pug.Other:WorldLabel:UpdateWorldText:9": [
       "if (_visibilityState == 1 && text != string.Empty && Manager.main.player.GetCurrentInteractableObject() != GetComponentInChildren<InteractableObject>())"
+    ],
+    "Pug.UnityExtensions:Fader:UpdateFadeValue:8-10": [
+      "if (GetTotalDurationWithDelays() <= float.Epsilon || Mathf.Abs(from - to) < 0.0001f || num > GetTotalDurationWithDelays())",
+      "{",
+      "fadeDirection = FadeDirection.None;"
     ],
     "Pug.UnityExtensions:MathUtilities:Clamp:1": [
       "public static int Clamp(int x, int low, int high)"
