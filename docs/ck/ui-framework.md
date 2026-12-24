@@ -192,12 +192,25 @@ and the row now under the pointer is selected. It replaces a row your code
 selected through `RadicalMenu.SelectOptionIndex`, which moves the menu's index
 and leaves `currentSelectedUIElement` on the old row (read from the source).
 Selecting yours again each time kept it while the pointer rested, in game on
-1.3.1.3 on 2026-12-20. Stop when the pointer moves, the wheel turns, a click
-arrives or an arrow key is pressed, as the tested code does (those ends were not
-seen); without the last, the arrow keys do nothing. Where the pointer ends it,
-select the option under it yourself, as that code does too: `UIMouse` already
-counts that row as selected and will not select it again until the pointer has
-left it.
+1.3.1.3 on 2026-12-20. Stop when the pointer moves, the wheel turns or a click
+arrives (those ends were not seen). Where the pointer ends it, select the option
+under it yourself, as the tested code does: `UIMouse` already counts that row as
+selected and will not select it again until the pointer has left it — but only
+while the pointer is still over that row, for the reason that follows.
+
+**An arrow key does not end such a hold; it moves it to the option the key
+selected.** The key moves only the menu's index, while `UIMouse` keeps its own
+selection on the row the pointer entered. When the keys scroll the rows under a
+resting pointer, the gate opens as soon as that pointer rests over no
+`UIelement` — the space beside a short left-aligned label is enough — or the
+row it entered scrolls out of view. Over empty space `TrySelectNewElement(null)`
+deselects, which takes the index to `-1`, and the next row whose collider
+reaches the pointer then takes the selection from the keys. Seen in game on
+1.3.1.3 on 2026-12-24 in a scrolled, left-aligned list; holding the option each
+key selected kept the keys' selection there. The same scrolling is why the row
+`UIMouse` counts as selected can, when the hold ends, be one the keys moved away
+— a wheel turn ends it without moving the pointer — so check that the pointer
+still lies over it before adopting it (read from the source).
 
 A second call site skips the gate entirely
 (`Pug.Other:UIMouse:UpdateMouseUIInput:78`): the gamepad's own "jump the pointer
