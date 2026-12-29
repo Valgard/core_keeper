@@ -488,6 +488,9 @@
     "PetCandyEntity.prefab:125": [
       "xp: 50"
     ],
+    "Pug.Automation:MiningMineablesJob:Execute(MineableCD, \u2026):21": [
+      "componentData.damageFactor = math.pow(componentData.damageDecreaseFactor, (float)componentData.totalDamage * componentData.damageDecreaseExp);"
+    ],
     "Pug.Base:Constants:defaultSimulationTickRate:1": [
       "public const int defaultSimulationTickRate = 20;"
     ],
@@ -742,6 +745,9 @@
     "Pug.ECS.Components:PlacementCDGhostComponentSerializer:4": [
       "public struct PlacementCDGhostComponentSerializer : IGhostSerializer"
     ],
+    "Pug.ECS.Components:PlacementCDGhostComponentSerializer:GetState:13": [
+      "SendMask = GhostSendType.AllClients,"
+    ],
     "Pug.ECS.Components:PlayerConnectRequestRPC:GetVersionHash:1": [
       "public static uint GetVersionHash(string version)"
     ],
@@ -848,6 +854,9 @@
       "{",
       "return true;"
     ],
+    "Pug.ECS.States.Systems:BreedStateJob:GetChildVariation:1": [
+      "private static int GetChildVariation(int parentVariation, ObjectPropertiesCD parentProperties, ref Unity.Mathematics.Random rng)"
+    ],
     "Pug.Mods:LootTable:Init:37": [
       "lootTableBank.OnAfterDeserialize();"
     ],
@@ -874,6 +883,10 @@
     ],
     "Pug.Other:AddEchoMapMarkersToSpawnedDungeons:OnUpdate:68": [
       "Value = math.round(item3.Value)"
+    ],
+    "Pug.Other:AddEnablePositionsNearPlayersJob:Execute(PlayerGhost):3-4": [
+      "EnablePositions.Add(PugGeometry.Circle.FromCenterRadius(playerGhost.cameraPosition, DistToEnable));",
+      "EnablePositionsPadded.Add(PugGeometry.Circle.FromCenterRadius(playerGhost.cameraPosition, DistToEnable + 9f));"
     ],
     "Pug.Other:AttackSystem_36201DD2_LambdaJob_0_Job:RunWithoutJobSystem:5": [
       "RunWithoutJobSystem_0000037A$BurstDirectCall.Invoke(ref query, jobPtr);"
@@ -911,11 +924,17 @@
     "Pug.Other:Casting:CageCattle:1": [
       "private static bool CageCattle(StateUpdateAspect stateUpdateAspect, SharedStateUpdateData sharedStateUpdateData, LookupStateUpdateData lookupStateUpdateData)"
     ],
+    "Pug.Other:Casting:CageCattle:46": [
+      "EntityUtility.DropCattleInCage(sharedStateUpdateData.ecb, containedObject, position2, sharedStateUpdateData.pugDatabaseBank, entity, lookupStateUpdateData.nameLookup, lookupStateUpdateData.mealsEatenLookup, lookupStateUpdateData.breedToggleLookup, in sharedStateUpdateData.InventoryAuxDataSystemData);"
+    ],
     "Pug.Other:Casting:CageCattle:47": [
       "sharedStateUpdateData.ecb.DestroyEntity(entity);"
     ],
     "Pug.Other:Casting:CageCattle:51": [
       "inventoryChangeData = Create.ConsumeEntityAt(stateUpdateAspect.entity, stateUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, 1, destroy: true, lookupStateUpdateData.godModeLookup.IsComponentEnabled(stateUpdateAspect.entity), position),"
+    ],
+    "Pug.Other:Casting:FinishCastingItem:43": [
+      "OpenItemAndSpawnLoot(componentData3, stateUpdateAspect, sharedStateUpdateData, lookupStateUpdateData);"
     ],
     "Pug.Other:Casting:OpenItemAndSpawnLoot:1": [
       "private static void OpenItemAndSpawnLoot(SpawnsItemsOnUseCD spawnsItemsOnUseCD, StateUpdateAspect stateUpdateAspect, SharedStateUpdateData sharedStateUpdateData, LookupStateUpdateData lookupStateUpdateData)"
@@ -1036,7 +1055,12 @@
     "Pug.Other:ConvertOldMapMarkersSystem:OnUpdate:4": [
       "if (__query_927245375_1.TryGetSingleton<WorldVersionSerializedCD>(out var value) && value.Version >= 13)"
     ],
-    "Pug.Other:ConvertPetSkinIndexesToAddressesSystem:OnUpdate:9": [
+    "Pug.Other:ConvertPetSkinIndexesToAddressesSystem:OnUpdate:4-9": [
+      "if (__query_20710896_2.TryGetSingleton<WorldVersionSerializedCD>(out var value) && value.Version >= 15)",
+      "{",
+      "return;",
+      "}",
+      "UnityEngine.Debug.Log($\"World version is {value.Version} < {15}, converting legacy pet skin indexes to DataBlockAddress.\");",
       "PetSkinIndexToDataBlockMapping petSkinIndexToDataBlockMapping = Resources.Load<PetSkinIndexToDataBlockMapping>(\"PetSkinIndexToDataBlockMapping\");"
     ],
     "Pug.Other:CoordinatesUI:LateUpdate:1-9": [
@@ -1139,6 +1163,14 @@
     ],
     "Pug.Other:DefaultConvertSystem:GetNewObjectID:7": [
       "if (oldObjectId > ObjectID.None && oldObjectId < (ObjectID)32767)"
+    ],
+    "Pug.Other:DisableEntitiesSystem:OnCreate:6": [
+      "_distToEnable = math.max(50, 100);"
+    ],
+    "Pug.Other:DontUnloadConverter:Convert:97-99": [
+      "else if (TryGetActiveComponent<TheCoreAuthoring>(authoring, out component16))",
+      "{",
+      "EnsureHasComponent<DontUnloadCD>();"
     ],
     "Pug.Other:DropSelfJob:22": [
       "private struct DropSelfJob : IJobEntity, IJobChunk"
@@ -1352,6 +1384,29 @@
     "Pug.Other:EntityUtility:AddTile:8": [
       "if (isWorldModeCreative || (tile.tileset != 2 && ((!math.all(position == new int2(0, 0)) && !math.all(position == new int2(0, 1)) && !math.all(position == new int2(-1, 1)) && !math.all(position == new int2(1, 1))) || tile.tileType == PugTilemap.TileType.roofHole)))"
     ],
+    "Pug.Other:EntityUtility:DropCattleInCage:3-23": [
+      "Entity entity = CreateEntity(ecb, position, ObjectID.DroppedItem, 1, database.databaseBankBlob);",
+      "if (entity == Entity.Null)",
+      "{",
+      "return Entity.Null;",
+      "}",
+      "if (sourceEntity != default(Entity))",
+      "{",
+      "if (nameLookup.TryGetComponent(sourceEntity, out var componentData))",
+      "{",
+      "inventoryAuxDataSystemData.SetOrAllocateComponentDataWithECB(ecb, ref containedObject.auxDataIndex, componentData);",
+      "}",
+      "if (mealsEatenLookup.TryGetComponent(sourceEntity, out var componentData2))",
+      "{",
+      "inventoryAuxDataSystemData.SetOrAllocateComponentDataWithECB(ecb, ref containedObject.auxDataIndex, componentData2);",
+      "}",
+      "if (breedToggleLookup.TryGetComponent(sourceEntity, out var componentData3))",
+      "{",
+      "inventoryAuxDataSystemData.SetOrAllocateComponentDataWithECB(ecb, ref containedObject.auxDataIndex, componentData3);",
+      "}",
+      "}",
+      "ecb.SetBuffer<ContainedObjectsBuffer>(entity).Add(containedObject);"
+    ],
     "Pug.Other:EntityUtility:GetComponentData:9": [
       "UnityEngine.Debug.LogError($\"GetComponentData<{typeof(T)}> called on invalid entity {world.EntityManager.GetName(entity)} ({entity})\");"
     ],
@@ -1398,6 +1453,9 @@
     "Pug.Other:EquippedSlotChangeJob:4": [
       "private struct EquippedSlotChangeJob : IJobEntity, IJobChunk"
     ],
+    "Pug.Other:EquippedSlotChangeJob:Execute(EquippedObjectCD, \u2026):58": [
+      "if (slotType == EquipmentSlotType.PlaceObjectSlot || slotType == EquipmentSlotType.BucketSlot || slotType == EquipmentSlotType.WaterCanSlot || slotType == EquipmentSlotType.PaintToolSlot || slotType == EquipmentSlotType.HoeSlot || slotType == EquipmentSlotType.RoofingToolSlot || slotType == EquipmentSlotType.ShovelSlot)"
+    ],
     "Pug.Other:EquippedSlotChangeJob:Execute(EquippedObjectCD, \u2026):60": [
       "PlacementHandler.Activate(ref placementCD, equippedObjectCD.equipmentPrefab, objectPropertiesLookup, tileLookup, pseudoTileLookup);"
     ],
@@ -1422,6 +1480,13 @@
       "catch (Exception ex2)",
       "{",
       "UnityEngine.Debug.LogError(\"Exception trying to write \" + filePath + \": \" + ex2.Message);"
+    ],
+    "Pug.Other:FindUnloadedChunksToLoad:Execute(Entity, \u2026):3-7": [
+      "if (OverlapsAny(new PugGeometry.AxisAlignedBoundingBox",
+      "{",
+      "Low = unloadedChunk.MinPosition,",
+      "High = unloadedChunk.MaxPosition",
+      "}, (_chunksLoadedThisTick >= 10) ? LoadAreaImmediately : LoadArea))"
     ],
     "Pug.Other:FishingRodSlot:PlaceItem:1": [
       "private static void PlaceItem(in EquipmentUpdateAspect equipmentUpdateAspect, in EquipmentUpdateSharedData equipmentUpdateSharedData, in LookupEquipmentUpdateData equipmentUpdateLookupData)"
@@ -1668,8 +1733,17 @@
     "Pug.Other:InventoryUtility:CanCraft(CraftingCD, \u2026):2": [
       "public static bool CanCraft(in CraftingCD crafting, BufferLookup<ContainedObjectsBuffer> containedObjectsBufferLookup, ComponentLookup<CookingIngredientCD> ingredientLookup, ComponentLookup<ObjectCategoryTagsCD> objectCategoryTagsLookup, PugDatabase.DatabaseBankCD databaseBankCD, Entity mainEntity, ObjectDataCD mainEntityObjectData, NativeList<Entity> inventoryEntities, CanCraftObjectsBuffer objectToCraft, float costMultiplier = 1f)"
     ],
+    "Pug.Other:InventoryUtility:CanPlaceSeed:7": [
+      "PlacementHandler.Activate(ref placementCD, primaryPrefabEntity, canPlaceSharedData.objectPropertiesLookup, canPlaceSharedData.tileLookup, canPlaceSharedData.pseudoTileLookup);"
+    ],
     "Pug.Other:InventoryUtility:ConsumeEntityAt:2": [
       "public static bool ConsumeEntityAt(in InventoryHandlerShared inventoryHandlerShared, Entity inventory, int index, int amount, bool destroy, float3 position, int variationToInstatiate = -1, float3 direction = default(float3), ObjectID optionalTargetObjectID = ObjectID.None)"
+    ],
+    "Pug.Other:InventoryUtility:ConsumeEntityAt:8-11": [
+      "if (TryConsume(in inventoryHandlerShared, inventory, index, amount, destroy, position, variationToInstatiate, direction) < amount)",
+      "{",
+      "UnityEngine.Debug.LogWarning(\"tried to consume more than existing amount\");",
+      "return false;"
     ],
     "Pug.Other:InventoryUtility:GetCoinValue(PugDatabase.DatabaseBankCD, \u2026):10": [
       "if (entityObjectInfo.objectID == ObjectID.None || cantBeSoldLookup.HasComponent(primaryPrefabEntity) || entityObjectInfo.rarity == Rarity.Legendary)"
@@ -1963,8 +2037,8 @@
     "Pug.Other:MapUI:ApplyEditToExistingMarker:1": [
       "private void ApplyEditToExistingMarker(Entity entity, DataBlockAddress iconAddress, int variantIndex, string markerName)"
     ],
-    "Pug.Other:MapUI:CenterMapOnLocalPlayer:3": [
-      "screenCoordinateOffset = screenCoordinateOffset.RoundToMultiple(0.0625f);"
+    "Pug.Other:MapUI:ApplyMarkerPositions(IEnumerable<MapMarker>, \u2026):5": [
+      "float3 float5 = MakePixelPerfectMapPosition(marker.DisplayedWorldPosition);"
     ],
     "Pug.Other:MapUI:CurrentMapTimestampColor:5": [
       "uint num = (uint)(DateTimeOffset.Now.ToUnixTimeSeconds() >> 2);"
@@ -1972,8 +2046,14 @@
     "Pug.Other:MapUI:GetCursorScreenPosition:1": [
       "public float2 GetCursorScreenPosition()"
     ],
+    "Pug.Other:MapUI:GetMarkerScale:3": [
+      "return 1f / GetCurrentZoom();"
+    ],
     "Pug.Other:MapUI:GetPixelPerfectQuantization:3": [
       "return 0.0625f / GetCurrentZoom();"
+    ],
+    "Pug.Other:MapUI:GetPlayerWorldPosition:3": [
+      "return player.WorldPosition.XZ().RoundToMultiple(0.0625f);"
     ],
     "Pug.Other:MapUI:MakePixelPerfectMapPosition:1": [
       "private float3 MakePixelPerfectMapPosition(float2 worldPos)"
@@ -1987,11 +2067,11 @@
       "marker.UiElement.mapMarkerEntity = Entity.Null;",
       "marker.UiElement.player = null;"
     ],
-    "Pug.Other:MapUI:UpdatePositionFromPlayerMovement:4": [
-      "mapPlayerPositionOffsetTransform.localPosition = -MakePixelPerfectMapPosition(localPlayerWorldPosition);"
-    ],
     "Pug.Other:MapUI:_allNonEntityMarkers:1": [
       "private List<MapMarker> _allNonEntityMarkers = new List<MapMarker>();"
+    ],
+    "Pug.Other:MapUI:_coreMarkerPosition:1": [
+      "private readonly int2 _coreMarkerPosition = new int2(0, 4);"
     ],
     "Pug.Other:MarkerPool:GetMarker:3-5": [
       "if (!_freeMarkers.TryPop(out var result))",
@@ -3179,6 +3259,9 @@
     "Pug.Other:PlaceObjectSlot:CanPlaceItem:1": [
       "private static bool CanPlaceItem(Entity placementPrefab, ref PugDatabase.EntityObjectInfo objectToPlaceInfo, int3 pos, in EquipmentUpdateAspect equipmentUpdateAspect, in EquipmentUpdateSharedData equipmentUpdateSharedData, in LookupEquipmentUpdateData equipmentUpdateLookupData)"
     ],
+    "Pug.Other:PlaceObjectSlot:CanPlaceItem:11": [
+      "if (!equipmentUpdateAspect.clientInput.ValueRO.IsButtonStateSet(CommandInputButtonStateNames.SecondInteract_Pressed) && (tileTypeToPlace == PugTilemap.TileType.wall || tileTypeToPlace == PugTilemap.TileType.ground) && (tileTypeToPlace != PugTilemap.TileType.wall || valueRW.previouslyPlacedTileType != PugTilemap.TileType.wall) && (tileTypeToPlace != PugTilemap.TileType.ground || valueRW.previouslyPlacedTileType != PugTilemap.TileType.ground) && valueRW.tilePlacementTimer.isRunning)"
+    ],
     "Pug.Other:PlaceObjectSlot:CanPlaceItem:23": [
       "valueRW.tilePlacementTimer.Start(equipmentUpdateSharedData.currentTick, 0.65f, equipmentUpdateSharedData.tickRate);"
     ],
@@ -3240,6 +3323,29 @@
     "Pug.Other:PlaceObjectSlot:PlaceItem:14": [
       "if (!CanPlaceItem(equipmentPrefab, ref entityObjectInfo, int5, in equipmentUpdateAspect, in equipmentUpdateSharedData, in equipmentUpdateLookupData))"
     ],
+    "Pug.Other:PlaceObjectSlot:PlaceItem:14-34": [
+      "if (!CanPlaceItem(equipmentPrefab, ref entityObjectInfo, int5, in equipmentUpdateAspect, in equipmentUpdateSharedData, in equipmentUpdateLookupData))",
+      "{",
+      "return;",
+      "}",
+      "int3 int6 = int5;",
+      "if (valueRW.timeSincePlaced.isRunning && valueRW.timeSincePlaced.GetElapsedSeconds(equipmentUpdateSharedData.currentTick, equipmentUpdateSharedData.tickRate) < 1f && math.all(int6 == valueRW.positionLastPlacedAt) && !IsPlacingWallAfterPreviouslyPlacedGround(in valueRW, ref entityObjectInfo))",
+      "{",
+      "UnityEngine.Debug.LogWarning(\"Trying to place in same spot or the same entity too quick, gotta wait for server.\");",
+      "return;",
+      "}",
+      "if (!flag)",
+      "{",
+      "valueRW.timeSincePlaced.Start(equipmentUpdateSharedData.currentTick);",
+      "}",
+      "float3 float5 = float3.zero;",
+      "ObjectDataCD objectDataCD2 = equipmentUpdateAspect.equippedObjectCD.ValueRO.containedObject.objectData;",
+      "valueRW.positionLastPlacedAt = int6;",
+      "if (!PlayerController.CanConsumeEntityInSlot(equipmentPrefab, objectDataCD2, 1, equipmentUpdateLookupData.cattleLookup))",
+      "{",
+      "return;",
+      "}"
+    ],
     "Pug.Other:PlaceObjectSlot:PlaceItem:145": [
       "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, 1, destroy: false, flag2, float9, valueRW.currentPrefabVariation, float5),"
     ],
@@ -3283,6 +3389,13 @@
     "Pug.Other:PlaceObjectSlot:PlaceItem:61": [
       "EntityUtility.AddTile(entityObjectInfo.tileset, tileTypeToPlace, new int2(int5.x, int5.z), equipmentUpdateSharedData.worldInfoCD.IsWorldModeEnabled(WorldMode.Creative), tileUpdateBuffer);"
     ],
+    "Pug.Other:PlaceObjectSlot:PlaceItem:62-66": [
+      "equipmentUpdateLookupData.inventoryUpdateBuffer[equipmentUpdateSharedData.inventoryUpdateBufferEntity].Add(new InventoryChangeBuffer",
+      "{",
+      "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, 1, destroy: true, equipmentUpdateLookupData.godModeLookup.IsComponentEnabled(equipmentUpdateAspect.entity), position, objectDataCD2.variation),",
+      "playerEntity = equipmentUpdateAspect.entity",
+      "});"
+    ],
     "Pug.Other:PlaceObjectSlot:PlaceItem:64": [
       "inventoryChangeData = Create.ConsumeEntityAt(equipmentUpdateAspect.entity, equipmentUpdateAspect.equippedObjectCD.ValueRO.equippedSlotIndex, 1, destroy: true, equipmentUpdateLookupData.godModeLookup.IsComponentEnabled(equipmentUpdateAspect.entity), position, objectDataCD2.variation),"
     ],
@@ -3312,6 +3425,9 @@
     ],
     "Pug.Other:PlacementHandler:Activate:13": [
       "placementCD.canPlaceOnWalkableTiles = componentData.Has(1497889171);"
+    ],
+    "Pug.Other:PlacementHandler:CanPlaceObjectAtPosition:149": [
+      "bool flag8 = (foundValidTileToPlaceOn || foundValidObjectToPlaceOn) && !flag5 && !flag6;"
     ],
     "Pug.Other:PlacementHandler:CanPlaceObjectAtPosition:42-49": [
       "if (!componentData.IsValid || !componentData.TryGetList(1757427560, out NativeArray<ObjectID> value, (AllocatorManager.AllocatorHandle)Allocator.Temp))",
@@ -3369,6 +3485,16 @@
     ],
     "Pug.Other:PlacementHandler:ShouldCheckPlaceObjectOnTile:56": [
       "if (objectDataCD.objectID != ObjectID.None && ObjectCanBePlacedOnObject(objectDataCD.objectID, ref infoAboutObjectToPlace, canNotBePlaceOnObjects, canBePlacedOnObjects, canPlaceSharedData.objectPropertiesLookup, canPlaceSharedData.databaseBank))"
+    ],
+    "Pug.Other:PlacementHandler:ShouldCheckPlaceObjectOnTile:71-78": [
+      "foreach (ObjectID item2 in canNotBePlaceOnObjects)",
+      "{",
+      "if (objectDataCD2.objectID == item2)",
+      "{",
+      "foundValidTileToPlaceOn = false;",
+      "break;",
+      "}",
+      "}"
     ],
     "Pug.Other:PlacementHandler:UpdatePlaceablePosition:1": [
       "public static void UpdatePlaceablePosition(Entity placementPrefab, ref NativeList<EntityAndInfoFromPlacement> diggableEntityAndInfos, in EquipmentUpdateAspect equipmentUpdateAspect, in EquipmentUpdateSharedData equipmentUpdateSharedData, in LookupEquipmentUpdateData equipmentUpdateLookupData)"
@@ -3435,6 +3561,12 @@
     ],
     "Pug.Other:PlayerController:guestMode:1": [
       "public bool guestMode"
+    ],
+    "Pug.Other:PlayerControllerBurstableStatics:PLAYER_SPAWN_POSITION:1": [
+      "public static readonly float3 PLAYER_SPAWN_POSITION = new float3(0f, 0f, -0.138f);"
+    ],
+    "Pug.Other:PlayerDealDamageJob:TryCatchAnyCritters:15": [
+      "if (playerAttackLookups.critterLookup.HasComponent(entity))"
     ],
     "Pug.Other:PoolSystem:CheckAdditionalAllocationSize:6": [
       "UnityEngine.Debug.LogWarning($\"{Name}: Couldn't allocate {numNewElements} objects because \" + $\"max capacity ({_maxSize}) exceeded! Consider increasing max size \" + $\"to {_maxSize + numNewElements} or more.\");"
@@ -4700,6 +4832,31 @@
     "Pug.Other:ServerSystem_4A171A05_LambdaJob_1_Job:OriginalLambdaBody:8": [
       "if (rpc.targetEntity == Entity.Null)"
     ],
+    "Pug.Other:SetGhostRelevancySetSystem:DefaultScreenDistanceToSpawn:1": [
+      "private static readonly float2 DefaultScreenDistanceToSpawn = 6;"
+    ],
+    "Pug.Other:SetGhostRelevancySetSystem:DespawnDistance:1": [
+      "private static readonly float2 DespawnDistance = new float2(2f, 2f);"
+    ],
+    "Pug.Other:SetGhostRelevancySetSystem:PlayerToScreenEdgeDistance:1": [
+      "private static readonly float2 PlayerToScreenEdgeDistance = new float2(30f, 16f) / 2f;"
+    ],
+    "Pug.Other:SetGhostRelevancySetSystem:UpdateRelevancyForConnection:11-24": [
+      "float2 float6 = math.abs(playerPositions[i] - (float5 + centerOffset)) - PlayerToScreenEdgeDistance;",
+      "if (relevancySet.ContainsKey(key))",
+      "{",
+      "if (math.any(float6 > syncDistance + DespawnDistance))",
+      "{",
+      "relevancySet.Remove(key);",
+      "relevantEntities.Remove(key);",
+      "}",
+      "}",
+      "else if (math.all(float6 < syncDistance))",
+      "{",
+      "relevancySet.TryAdd(key, 1);",
+      "relevantEntities.Add(key, entity);",
+      "}"
+    ],
     "Pug.Other:SetServerDefaultsSystem:OnStartRunning:208": [
       "using (EntityQuery entityQuery3 = base.EntityManager.CreateEntityQuery(typeof(TheCoreCD)))"
     ],
@@ -5104,6 +5261,19 @@
     ],
     "Pug.Other:UIelement:world:1": [
       "public World world => Manager.ecs.ClientWorld;"
+    ],
+    "Pug.Other:UnloadChunksTooFarAway:Execute:13-23": [
+      "PugGeometry.AxisAlignedBoundingBox aabb = new PugGeometry.AxisAlignedBoundingBox",
+      "{",
+      "Low = chunkComponentData2.Min,",
+      "High = chunkComponentData2.Max",
+      "};",
+      "foreach (PugGeometry.Circle item in KeepAreaLoaded)",
+      "{",
+      "if (item.Overlaps(aabb))",
+      "{",
+      "return;",
+      "}"
     ],
     "Pug.Other:UnloadChunksTooFarAway:Execute:36": [
       "ECB.DestroyEntity(nativeArray);"
@@ -6147,9 +6317,6 @@
       "}",
       "}"
     ],
-    "Pug.Other:UpdateHealthFromBufferJob:Execute:299": [
-      "EntityUtility.DropNewEntity(ecb, new ContainedObjectsBuffer"
-    ],
     "Pug.Other:UpdateMapPartJob:SetColorAtPosInternal:6": [
       "if (c != TextureData[index])"
     ],
@@ -6158,6 +6325,12 @@
     ],
     "Pug.Other:UpdateSubMapSystemServerEditor:ApplyAdd:2": [
       "private static void ApplyAdd(in SubMapCD subMap, ref DynamicBuffer<SubMapLayer> layers, in NativeList<TileUpdateBuffer> tileUpdates, ref EntityCommandBuffer ecb, in BlobAssetReference<PugDatabase.PugDatabaseBank> databaseLocal, bool isPlaying)"
+    ],
+    "Pug.Other:UpdateSubMapSystemServerEditor:ApplyAdd:63": [
+      "if (PugDatabase.GetEntityObjectInfo(objectID, databaseLocal).objectType != ObjectType.NonObtainable)"
+    ],
+    "Pug.Other:UpdateSubMapSystemServerEditor:ApplyAdd:65": [
+      "EntityUtility.DropNewEntity(ecb, new ContainedObjectsBuffer"
     ],
     "Pug.Other:WaterCanSlot:1": [
       "public class WaterCanSlot : PlaceObjectSlot"
@@ -6173,6 +6346,9 @@
     ],
     "Pug.Other:WorldLabel:UpdateWorldText:9": [
       "if (_visibilityState == 1 && text != string.Empty && Manager.main.player.GetCurrentInteractableObject() != GetComponentInChildren<InteractableObject>())"
+    ],
+    "Pug.UnityExtensions:ExtensionMethods:RoundToInt2(float3):4": [
+      "return (int2)math.round(new float2(x.x, x.z));"
     ],
     "Pug.UnityExtensions:Fader:UpdateFadeValue:8-10": [
       "if (GetTotalDurationWithDelays() <= float.Epsilon || Mathf.Abs(from - to) < 0.0001f || num > GetTotalDurationWithDelays())",
@@ -7043,6 +7219,12 @@
     ],
     "PugSprite:GradientMapDataBlock:1": [
       "public class GradientMapDataBlock : ScriptableDataBlock"
+    ],
+    "PugWorldGen.CustomScenes:ApplySpawnedCustomSceneSystem:ApplyCustomScene:32": [
+      "tileAccessor.Set(int7, sceneBlob.tiles[j]);"
+    ],
+    "PugWorldGen.Dungeons:CustomScenePrefabUtility:CreateWithOverrides:4": [
+      "ecb.AddComponent<CustomSceneObjectCD>(entity);"
     ],
     "PugWorldGen.Dungeons:SpawnObjectsJob:Execute(DungeonAreaCD, \u2026):14": [
       "amount = objectData.amount,"

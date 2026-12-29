@@ -16,7 +16,7 @@ axes are the usual Unity ones, which means the map plane is **XZ**:
 | Axis | Meaning |
 |---|---|
 | `x` | left/right on screen |
-| `y` | **height** (3D up). For every ground-level entity — players, enemies, dropped items, digging spots — it is `0` |
+| `y` | **height** (3D up). An entity standing on the ground — a player, an enemy, a dropped item, a digging spot — is normally at `0`; the code paths read for this chapter write it that way, but nothing enforces it |
 | `z` | up/down on screen, i.e. what a map would call its Y axis |
 
 So a top-down distance and bearing from `LocalTransform.Position` (`float3`)
@@ -46,32 +46,34 @@ covered in [prefabs and rendering](prefabs-and-rendering.md).
 
 ### The origin is not the Core
 
-Every world is generated around `(0, 0)`, and the Core sits there — which makes
-it natural to treat "the origin" and "the Core" as the same point. They are not,
-and a mod that measures distance or draws a direction to the Core will be
+Every world is generated around `(0, 0)`, and the Core sits close to it — which
+makes it natural to treat "the origin" and "the Core" as the same point. They are
+not, and a mod that measures distance or draws a direction to the Core will be
 consistently wrong if it uses `(0, 0)`.
 
-Measured across the map data of eight separate worlds, the built-up **Core base**
-— the whole region around the Core, not the 5×5 `TheCore` object itself
-(`ObjectID.TheCore = 4002`) — is centred on `x = 0`, its west and east edges
-equidistant in every one of them. In `z` it sits **north of the origin**: the
-southern edge came out at `z = -1` in all eight, and the region reached `z = 10`
-or `z = 11`.
+**The game puts the Core at `(0, 4)`, four tiles north of the origin**, in three
+places:
 
-Those are tile-quantised edges read off a fog-of-war raster, so treat them as
-±1 tile. What they support is the qualitative claim: **the origin sits near the
-southern edge of the Core base, not in its middle** — at the waypoint below the
-Core rather than in the Core.
+- The start scene's Core prefab (`TheCoreEntity_StartScene_29.prefab`) has the
+  local position `(0, 0, 4)`.
+- The map draws its Core icon at a constant, `_coreMarkerPosition = new int2(0,
+  4)` (`Pug.Other:MapUI:_coreMarkerPosition:1`), without looking at the entity. In
+  a creative world it hides the icon.
+- When `SetServerDefaultsSystem` finds more than one entity carrying `TheCoreCD`,
+  it deletes the extras and moves the survivor to `float3(0f, 0f, 4f)`
+  (`Pug.Other:SetServerDefaultsSystem:OnStartRunning:215`).
 
-**One number in the code agrees with that.** When `ECSManager` finds more than
-one entity carrying `TheCoreCD`, it deletes the extras and repositions the
-survivor to a hardcoded `LocalTransform.FromPosition(new float3(0f, 0f, 4f))`
-(`Pug.Other:SetServerDefaultsSystem:OnStartRunning:215`) — the only hardcoded
-Core position in the assemblies, and it lands inside the range the map
-measurement gives. Read it as corroboration of the direction and rough size of
-the offset, not as the Core's position: it is a repair value on one code path,
-and a world that never needed repairing never went through it. For an actual
-position, query the entity (below).
+Measured on 2026-12-29: a 1.3.1.3 dedicated server that loaded a saved world had
+its Core entity at `(0, 0, 4)`. (Until that day this section knew only the third
+place and called it a repair value that says nothing about an ordinary world.)
+
+The map agrees. Across the map data of eight separate worlds, the built-up
+**Core base** — the whole region around the Core, not the 5×5 `TheCore` object
+itself (`ObjectID.TheCore = 4002`) — was centred on `x = 0`, its west and east
+edges equidistant in every one of them. In `z` its southern edge came out at
+`z = -1` in all eight, and it reached `z = 10` or `z = 11`. Those are
+tile-quantised edges read off a fog-of-war raster, so treat them as ±1 tile. The
+origin lies near the southern edge of the base, at the waypoint below the Core.
 
 **Trap: do not derive the offset from the region's midpoint.** Only the southern
 edge was stable across all eight worlds; the northern one came out at `10` or
@@ -83,37 +85,52 @@ Practical consequences:
 
 - The parenthesised distance in vanilla's coordinate readout is a distance to
   the **origin**, not to the Core.
-- A "distance to Core" or "arrow pointing home" feature needs the Core's actual
+- A "distance to Core" or "arrow pointing home" feature needs the Core's
   position, not `float3.zero`.
-- Conversely, if you want the *spawn point*, the origin is right — that is what
-  sits there.
+- Conversely, if you want the *spawn point*, the origin is right: a player
+  spawns at `(0, 0, -0.138)`
+  (`Pug.Other:PlayerControllerBurstableStatics:PLAYER_SPAWN_POSITION:1`), unless
+  a claimed bed overrides it on respawn.
 
-**Getting the Core's position at runtime.** You do not have to measure anything:
-the Core carries a dedicated tag component, `TheCoreCD`
-(`Pug.ECS.Components:TheCoreCD:3`) — zero bytes, and `[GhostComponent(PrefabType
-= GhostPrefabType.All)]`, so it exists on the client ghost as well as on the
-server. Query it, take the single entity, read its `LocalTransform.Position`.
-The game does exactly that query itself
-(`Pug.Other:SetServerDefaultsSystem:OnStartRunning:208`, in the routine that
-deletes duplicate cores). Two conditions apply: the Core resolves only while it
-is loaded — see [entity radii](#entity-radii-loaded-is-not-observed) — and the sandbox's verdict on ECS reads is per
-component type, so verify the load as described in [reading the live ECS world](harmony-and-ecs.md#reading-the-live-ecs-world-from-a-mod).
+**Getting the Core's position at runtime.** The Core carries a dedicated tag
+component, `TheCoreCD` (`Pug.ECS.Components:TheCoreCD:3`) — zero bytes, and
+`[GhostComponent(PrefabType = GhostPrefabType.All)]`, so it exists on the client
+ghost as well as on the server. Query it, take the single entity, read its
+`LocalTransform.Position`. The game builds the same query to count the cores
+(`Pug.Other:SetServerDefaultsSystem:OnStartRunning:208`). Two conditions apply:
 
-Do not shortcut this with a constant. That same cleanup routine pins the
-surviving core at `float3(0, 0, 4)`, which corroborates that the Core sits north
-of the origin but is a repair value written on one code path, not where the Core
-is in a world that never needed repairing.
+- **In the server world the query needs `IncludeDisabledEntities`.** The Core never
+  unloads (`Pug.Other:DontUnloadConverter:Convert:97-99`), but like other entities
+  it is disabled while no player is near; in the measurement above, with no player
+  connected, it was. A client has the Core's ghost only while its player is near it.
+  See [entity radii](#entity-radii-loaded-is-not-observed).
+- The sandbox's verdict on ECS reads is per component type, so verify the load
+  as described in [reading the live ECS world](harmony-and-ecs.md#reading-the-live-ecs-world-from-a-mod).
 
-### Floor world coordinates, never cast them
+On a client far from the Core the constant `(0, 4)` is therefore the practical
+choice, and it is what vanilla's own map uses. Prefer the query where the entity
+is available: a mod can move the entity, and the constant does not follow.
 
-`math.floor` and an `(int)` cast agree on positive numbers and part company on
-negative ones: `-14.3` floors to `-15` but casts to `-14`. Core Keeper worlds
-sit around the origin, so negative coordinates are the ordinary case rather than
-an edge case, and CK's own code floors.
+### Round to find a tile, floor to match the readout, never cast
 
-**A systematic off-by-one that shows up only in the negative half of the world
-is the signature of this mistake.** It is invisible in any test run east and
-south of the Core.
+**CK's tiles are centred on integer coordinates, so the tile a position belongs to
+is found by rounding.** Vanilla does it with `RoundToInt2()`
+(`Pug.UnityExtensions:ExtensionMethods:RoundToInt2(float3):4`), which `Pug.Other`
+calls on 207 lines of 1.3.1.3; `FloorToInt2()` exists beside it and is called on none. A mod
+that floors a position to look up its tile is off by one on each axis for half of
+the tile's width, so it gets a neighbour for three quarters of every tile's area,
+in every quadrant of the world. (Until 2026-12-29 this section said that
+the game's own code floors, and recommended it in general.)
+
+`math.floor` is right for one thing: reproducing vanilla's coordinate readout
+(below), which floors.
+
+**An `(int)` cast is right for neither.** It truncates towards zero: `-14.3`
+becomes `-14`, where flooring gives `-15`, and `-14.7` becomes `-14`, where
+rounding gives `-15`. Core Keeper worlds sit around the origin, so negative
+coordinates are the ordinary case rather than an edge case. A cast in place of a
+floor is off by one only where a coordinate is negative, so it is invisible in
+any test run north and east of the origin.
 
 ### What the map's coordinate readout actually shows
 
@@ -139,19 +156,21 @@ readout follows where the map is centred, not a pointer — and reproducing
 vanilla's number means reading the same source it does, rather than assuming a
 mouse exists.
 
-The player marker drawn on the map is rasterised independently, through
-`MakePixelPerfectMapPosition` (`Pug.Other:MapUI:MakePixelPerfectMapPosition:1`,
-called from `Pug.Other:MapUI:UpdatePositionFromPlayerMovement:4`), which
+Markers are placed on the map independently of that readout, the player's
+included. `ApplyMarkerPositions` puts each through `MakePixelPerfectMapPosition`
+(`Pug.Other:MapUI:MakePixelPerfectMapPosition:1`, called from
+`Pug.Other:MapUI:ApplyMarkerPositions(IEnumerable<MapMarker>, …):5`), which
 quantises with `GetPixelPerfectQuantization()` — `0.0625f / GetCurrentZoom()`
 (`Pug.Other:MapUI:GetPixelPerfectQuantization:3`) — so the step shrinks as you
-zoom in rather than staying fixed at `0.0625f`. The literal
-`RoundToMultiple(0.0625f)` does exist in the code, but in
-`MapUI.CenterMapOnLocalPlayer` (`Pug.Other:MapUI:CenterMapOnLocalPlayer:3`),
-operating on a screen-coordinate offset, not on the marker.
+zoom in rather than staying fixed at `0.0625f`. A player's position has been
+rounded once before that, with a fixed `RoundToMultiple(0.0625f)`
+(`Pug.Other:MapUI:GetPlayerWorldPosition:3`).
 
-**Trap: at a tile boundary the readout and the marker may differ by 1.** They are
-two separate quantities, so reproducing vanilla's numbers exactly means copying
-its floor-then-measure order, not reading its marker position.
+**Trap: the readout and the marker may disagree**, by a tile at a tile boundary
+and by more when the map is zoomed far out, where the marker's step is larger
+than a tile. They are two separate quantities, so reproducing vanilla's numbers
+exactly means copying its floor-then-measure order, not reading its marker
+position.
 
 ### Map markers are entities, and the waypoint is its own kind
 
@@ -167,7 +186,8 @@ and another mod may draw client-side markers of its own that no entity backs.
 
 | `MapMarkerType` | |
 |---|---|
-| `None`, `Player`, `PlayerGrave`, `Ping`, `Portal` | transient or per-player |
+| `None`, `Player`, `PlayerGrave`, `Ping` | transient or per-player |
+| `Portal` | the portals players build; like `Waypoint`, it has an activation state |
 | `UniqueBoss`, `TitanShrine`, `UniqueScene`, `CoreAttention` | world content |
 | **`Waypoint`** | the waypoints you teleport between |
 | **`UserPlacedMarker`** | what the player pins by hand |
@@ -178,15 +198,19 @@ open set. 1.3 removed both the field and the enum and made the icon a data
 block; see [below](#since-13-a-user-markers-icon-is-a-data-block).
 
 Note that `Waypoint` is a **separate marker type from the Core**, which is the
-data-side counterpart of the origin offset above: the point at `(0, 0)` is the
-waypoint entity, and the Core is a different object north of it.
+data-side counterpart of the origin offset above: the waypoint surrounds the
+origin, and the Core is a different object north of it. The waypoint is a 3×3
+object whose entity position is its corner, so its `LocalTransform` is at
+`(-1, 0, -1)` (`WayPointEntity (Core).prefab`, and measured in the same world as
+the Core) and not at `(0, 0)`.
 
-`MapMarkerActivatedCD` carries a generated ghost serializer, so activation state
-is replicated rather than recomputed per client.
+`MapMarkerActivatedCD`, which portal and waypoint markers carry, has a generated
+ghost serializer, so activation state is replicated rather than recomputed per
+client.
 
 What of this survives into a save is less than it looks — `MapMarkerCD` is not
-written at all, and up to 1.2 a marker on disk is three integers; 1.3 adds the
-icon and the name. Reading markers out of a world file is covered in [savegame formats](savegame-formats.md).
+written at all, and up to 1.2 a marker on disk is three integers and a position;
+1.3 adds the icon and the name. Reading markers out of a world file is covered in [savegame formats](savegame-formats.md).
 
 **Reading the markers of a world means reading them at runtime.** They are
 ordinary entities, so a query over the server world returns each marker with its
@@ -223,7 +247,8 @@ change keep their variant, and an index past the shortened end is clamped to the
 last variant (`Pug.Base:MapMarkerIconDataBlock:GetVariant:7`).
 
 **The server stores an icon address without resolving it.** Placing a marker
-sends `CreateCustomMapMarker`; the server's `MapMarkerRpc` handler
+prespawns it on the client and calls `CreateCustomMapMarker`, which sends a
+request; the server's `MapMarkerRpc` handler
 (`Pug.Other:ServerSystem_4A171A05_LambdaJob_1_Job:OriginalLambdaBody:1`) copies
 the address and variant into the new entity, created with amount 1
 (`Pug.Other:ServerSystem_4A171A05_LambdaJob_1_Job:OriginalLambdaBody:11`), and
@@ -254,25 +279,27 @@ reused one can go on showing the icon of another user marker it displayed
 before. `UpdateColor()` still runs first and tints the element's colour renderer
 in the local player's colour (`Pug.Other:MapMarkerUIElement:LateUpdate:3`),
 which only the resolved path resets to white
-(`Pug.Other:MapMarkerUIElement:TryApplyCustomMarkerSprite:22-26`) — but in the
-1.3.0.2 `userPlacedMapMarker.prefab`, read from the extracted resources, both
-colour renderers carry no sprite and no code assigns them one, so the tint has
-nothing visible to colour. That is what players without an icon mod see for
+(`Pug.Other:MapMarkerUIElement:TryApplyCustomMarkerSprite:22-26`) — but in
+`userPlacedMapMarker.prefab`, read from the extracted resources of 1.3.0.2 and
+1.3.1.3, both colour renderers carry no sprite and no code assigns them one, so
+the tint has nothing visible to colour. That is what players without an icon mod see for
 markers placed with it, and what everyone sees after uninstalling it — so do not
 expect it to look like any one particular icon.
 
 **The error repeats for every visible unresolved marker, and it is costly.** The
-log line carries a full native stack trace, and it comes once per marker per
-frame. Measured on 1.3.0.4 under CrossOver, with about 70 old mod markers
-unresolved because the dedicated server ran without the mod that migrates them:
-about 12 errors per second with the big map open, 6 per second with it closed,
-and the big map's framerate collapsed; the same world on a server with the mod
-had none of it, and vanilla markers were unaffected. So a mod that retires or
-renames icon addresses leaves players a stuttering map, not only a wrong icon,
-until the markers are rewritten or the blocks come back. The stack-trace cost is
-inferred from the logging per frame; its share of the stutter was not isolated.
+log line carries a full native stack trace, and from the code it comes once per
+drawn marker per frame. Measured on 1.3.0.4 under CrossOver, with about 70 old
+mod markers in the world unresolved because the dedicated server ran without the
+mod that migrates them: about 12 errors per second with the big map open, 6 per
+second with it closed, and the big map's framerate collapsed; the same world on a
+server with the mod had none of it, and vanilla markers were unaffected. Those
+rates are far below one per frame for each of the 70, and how many were drawn, at
+what framerate, was not recorded. So a mod that retires or renames icon addresses
+leaves players a stuttering map, not only a wrong icon, until the markers are
+rewritten or the blocks come back. The stack-trace cost is inferred from the
+logging per frame; its share of the stutter was not isolated.
 
-**1.3.0.2 cannot edit a placed marker.** The pieces exist:
+**Vanilla cannot edit a placed marker** (1.3.0.2 to 1.3.1.3). The pieces exist:
 `MapUI.ApplyEditToExistingMarker`
 (`Pug.Other:MapUI:ApplyEditToExistingMarker:1`) sends `EditCustomMapMarker`, and
 the server handler's `targetEntity` branch
@@ -296,7 +323,7 @@ only when one is given
 nothing calls `ApplyEditToExistingMarker`, in the client or the dedicated-server
 build, and the game offers no way to reach it — changing a marker means deleting
 it and placing a new one. A mod that wants editing has to open the dialog on an
-existing marker itself; whether the dead path works as it stands is untested.
+existing marker itself; whether the dead path works as it stands is **unverified**.
 
 **The 1.3 world migration turned old markers into these** — by their old slot
 alone, which cost one widely used marker mod every marker it had drawn with its
@@ -329,12 +356,12 @@ serialized fields (`m_address`,
 `ScriptableData:ScriptableDataBlock:m_address:1-4`; `variants`,
 `Pug.Base:MapMarkerIconDataBlock:variants:1`), but the extracted block assets
 carry only the header, because the extraction drops the data-block fields — so
-they cannot supply this. Two serialized sources in the extracted resources do
-record addresses. `MapUI.defaultPresets`, in `Global Objects (Main
+they cannot supply this. Two other sources record addresses, one serialized and
+one in code. `MapUI.defaultPresets`, in `Global Objects (Main
 Manager).prefab`, stores five icon/variant pairs as `m_low`/`m_high` halves: Dot
 2, Question 9, Skull 0, Flag 3 and Pickaxe 1. And the game's code hard-codes
-four of them for the markers of 1.2: in `ConvertOldMapMarkersSystem` of 1.3.0.4
-(client), `Pug.Other:ConvertOldMapMarkersSystem:OnUpdate:22` assigns,
+four of them for the markers of 1.2: in `ConvertOldMapMarkersSystem`
+`Pug.Other:ConvertOldMapMarkersSystem:OnUpdate:22` assigns,
 `Pug.Other:ConvertOldMapMarkersSystem:GetDefaultIconForVariation:1` picks the
 block and
 `Pug.Other:ConvertOldMapMarkersSystem:GetDefaultVariantForOldVariation:1` the
@@ -346,14 +373,15 @@ same motif.
 
 ### Marker sprites are fixed even boxes, and an odd size jitters
 
-Every vanilla marker sprite is the same size: the 80 sprites cut from
-`map_marker_large.png` (100×90) are all 10×10, the 80 from
+Vanilla's user-marker sprites come in one fixed size per sheet: the 80 sprites
+cut from `map_marker_large.png` (100×90) are all 10×10, the 80 from
 `map_marker_small.png` (60×54) all 6×6, at 16 pixels per unit with the pivot at
-the centre. Measured on 1.3.0.4 on every sprite asset. The game hands a
-variant's `miniMapSprite` and `largeMapSprite` to a `SpriteRenderer` without
-scaling (`MapMarkerUIElement.TryApplyCustomMarkerSprite`,
-`Pug.Other:MapMarkerUIElement:TryApplyCustomMarkerSprite:1`), so the sprite's
-own size and pivot are what is drawn.
+the centre. Measured on 1.3.0.4 on every sprite asset, and the same on 1.3.1.3.
+The game hands a variant's `miniMapSprite` and `largeMapSprite` to a
+`SpriteRenderer` without scaling (`MapMarkerUIElement.TryApplyCustomMarkerSprite`,
+`Pug.Other:MapMarkerUIElement:TryApplyCustomMarkerSprite:1`), and the map scales
+the markers by the inverse of its zoom (`Pug.Other:MapUI:GetMarkerScale:3`), so
+the sprite's own size and pivot are what is drawn at every zoom level.
 
 A mod's sprite should therefore be an even box too. One cut to its drawn pixels
 has odd sizes such as 5×5 or 5×7, which puts the centre pivot on half a pixel:
@@ -368,8 +396,10 @@ not isolated from the rest.
 
 `TileType.GetNeededTile` (`Pug.Base:TileTypeUtility:GetNeededTile:1`) and
 `GetInvalidTile` (`Pug.Base:TileTypeUtility:GetInvalidTile:1`) are the
-authority. A tile is applied only if at least one of its needed tiles is present
-at that position and none of its invalid ones is.
+authority. A tile is applied only if none of its invalid tiles is present at that
+position and, where it needs any, at least one of the needed ones is. A type
+missing from this table — `ground`, `pit`, `water`, `roofHole` and others — needs
+nothing.
 
 | Tile | Requires (ANY of) |
 |---|---|
@@ -385,7 +415,8 @@ therefore never be laid over normal ground.
 
 ### The bridge family
 
-Nine objects produce the `bridge` tile (`Pug.Base:ObjectID:690-734`):
+Nine `ObjectID`s produce the `bridge` tile (`Pug.Base:ObjectID:690-734`),
+`GlassBridge` in 15 colour variations:
 
 | `ObjectID` | Object |
 |---|---|
@@ -401,10 +432,10 @@ Nine objects produce the `bridge` tile (`Pug.Base:ObjectID:690-734`):
 
 `ObjectID.Rail` is `6550` (`Pug.Base:ObjectID:Rail:1`).
 
-Pugstorm hands out IDs as content ships, so the numeric order *roughly* tracks
-biome progression and hence roughly tracks scarcity. Treat that as a heuristic
-for ordering a fallback list, never as a rule — `GlassBridge` and
-`MetalGrateBridge` are both counterexamples.
+Do not order a fallback list by these numbers. IDs are handed out as content
+ships, which suggests that a higher one means a later biome and a scarcer
+material; that is an impression, nothing in the data ties an ID to either, and
+`GlassBridge` and `MetalGrateBridge` already break it.
 
 **Do not substitute `TileType.IsWalkableTile()` for this check.**
 `IsWalkableTile` (`Pug.Base:TileTypeUtility:IsWalkableTile:1`) also accepts
@@ -417,11 +448,15 @@ Vanilla itself substitutes a tile the player never asked for:
 (`Pug.Other:PlaceObjectSlot:GetTileTypeToPlace:1-8`) returns `TileType.ground`
 **instead of** `wall` when a wall is placed on a position with neither `ground`
 nor `bridge` — gated on a third condition alongside the missing-substrate check:
-a ground item must exist for that tileset. The wall itself does not follow
-automatically in the same click; it needs a second click, handled by
+a ground item must exist for that tileset. The wall is a second placement, with
+an item of its own: from the code it follows on a second click, or after 0.65
+seconds while the button stays held (`Pug.Other:PlaceObjectSlot:CanPlaceItem:11`,
+`Pug.Other:PlaceObjectSlot:CanPlaceItem:23`).
 `IsPlacingWallAfterPreviouslyPlacedGround`
-(`Pug.Other:PlaceObjectSlot:IsPlacingWallAfterPreviouslyPlacedGround:1-8`).
-Inserting a missing substrate is an established pattern, not a hack.
+(`Pug.Other:PlaceObjectSlot:IsPlacingWallAfterPreviouslyPlacedGround:1-8`)
+handles no click; it exempts that second placement from the one-second lock on
+placing in the same spot. Inserting a missing substrate is an established
+pattern, not a hack.
 
 ## `AddTile` is a queue append, not a commit
 
@@ -432,21 +467,28 @@ EntityUtility.AddTile(int tileSet, TileType tileType, int2 position,
 ```
 
 `Pug.Other:EntityUtility:AddTile:1`. Its core is `tileUpdateBuffer.Add(new
-TileUpdateBuffer { command = Add, … })`. It rejects `tileSet < 0 || tileSet >=
-75` and guards the spawn-area tiles. **The layer rules above are judged later**,
-when the buffer is applied.
+TileUpdateBuffer { command = Add, … })`. **The layer rules above are judged
+later**, when the buffer is applied.
+
+**Outside creative mode `AddTile` drops some calls without a word**: every tile
+of tileset 2 (`Obsidian`), and anything but a `roofHole` on the four spawn tiles
+`(0, 0)`, `(0, 1)`, `(-1, 1)` and `(1, 1)` (`Pug.Other:EntityUtility:AddTile:8`).
+It does not check the tileset's range: the `< 0 || >= 75` guard of 1.2 is gone
+since 1.3.0.2, so an invalid tileset is queued.
 
 **Two tile types queue extra removals of their own.** A `wall` pairs its `Add`
 with a `Remove` of `roofHole`; a `ground` pairs it with a `Remove` of both
 `pit` and `water`. The second matters if you follow this chapter's advice to
 lay `ground` as a substrate — doing so destroys any pit or water already at
-that position, silently and without a placement check.
+that position, silently and without a placement check. Removals are applied before
+additions, so the pit or water goes even if the `ground` is then rejected.
 
 ### Ordering: the buffer is reversed twice, so insertion order survives
 
 - `UpdateSubMapCommon.FilterUpdates`
   (`Pug.Other:UpdateSubMapCommon:FilterUpdates:2`) walks the buffer backwards
-  while building `addList`, de-duplicating per `(position, tileType)`.
+  while building `addList`, de-duplicating per `(position, tileType)`: the entry
+  queued last wins, whether it is an `Add` or a `Remove`.
 - `ApplyAdd` (`Pug.Other:UpdateSubMapSystemServerEditor:ApplyAdd:2`) walks
   `addList` backwards again.
 
@@ -457,18 +499,24 @@ would silently invert this, so re-verify after updates.
 
 ### A rejected tile drops the item, it does not destroy it
 
-In `ApplyAdd`, when the needed tile is missing or an invalid one is present, the
-tile is simply not set — instead `EntityUtility.DropNewEntity` puts the
-corresponding item into the world as a pickup
-(`Pug.Other:UpdateHealthFromBufferJob:Execute:299`), unless its `objectType` is
-`NonObtainable`. So queueing a tile that then fails validation costs the player
-a walk to pick it back up, nothing more.
+In the server's `ApplyAdd`, when the needed tile is missing or an invalid one is
+present, the tile is simply not set — instead `EntityUtility.DropNewEntity` puts
+the corresponding item into the world as a pickup
+(`Pug.Other:UpdateSubMapSystemServerEditor:ApplyAdd:65`), unless its `objectType`
+is `NonObtainable` (`Pug.Other:UpdateSubMapSystemServerEditor:ApplyAdd:63`). So a
+queued tile that then fails validation usually costs the player a walk to pick it
+back up. Two limits:
+
+- The drop is built from the `objectID` alone, so the variation is lost: a
+  coloured glass bridge comes back as the plain one.
+- A tile `AddTile` itself refuses (above) is never queued, and nothing drops.
 
 ### Never suppress an `AddTile` call to veto a placement
 
-`AddTile` is the convergence point of **equipment-driven** tile placement: every
-path where the player's held item produces a tile — placing, digging, watering,
-painting, roofing — routes through it. Vanilla calls it at
+`AddTile` is where **equipment** writes its tiles: placing, emptying a bucket,
+hoeing, watering, painting and roofing all route through it. A shovel does not;
+it removes tiles, and the `pit` that dug-up ground leaves is queued by
+`EntityUtility.RemoveTile`. Vanilla's placement calls `AddTile` at
 `Pug.Other:PlaceObjectSlot:PlaceItem:61`, and third-party placement mods call it
 too. That makes it the right place to *change* a placement — but the wrong place
 to *cancel* one:
@@ -485,18 +533,24 @@ need to veto, veto earlier, at the placement decision, not at the tile write.
 
 Another placement mod probably orders it the same way — it is the natural shape,
 since the debit belongs to a placement that succeeded — but that is an
-expectation, not a measurement. If your veto matters, measure the mod you are
-actually running against, as described above.
+expectation, not a measurement. If your veto matters, check the mod you are
+actually running against.
 
 **Trap: `AddTile` is not the only writer of the buffer.** Nine call sites reach
-it, and outside them `Pug.Other` builds a `TileUpdateBuffer` entry with
-`command = Add` directly at 28 further places — world spawning
-(`SpawnObjectAtPosition`), the `SpawnTileOnDeathCD` handler, plant growth
-(`RootPlantCD`), caveling territory, melee-attack state code, and a private
-`AddTile(ref EntityCommandBuffer, …)` helper with a different signature. Patching
-`EntityUtility.AddTile` therefore sees what the player's equipment does and
-nothing else; a mod that means to observe *every* tile the world gains has to
-work at the buffer or at `ApplyAdd`, not here.
+it: eight in the equipment slots, and the `FillTile` debug command. Besides them
+`Pug.Other` writes a `TileUpdateBuffer` entry with `command = Add` directly at
+23 further places on 1.3.1.3 — the `SpawnTileOnDeathCD` handler, plant growth
+(`RootPlantCD`), caveling territory, `RemoveTile` putting back a `pit`, and a
+private `AddTile(ref EntityCommandBuffer, …)` helper with a different signature,
+among others. Other assemblies write it too: world spawning
+(`SpawnObjectAtPosition`, in `WorldGen.EnvironmentalObjects`) and melee-attack
+state code (`Pug.ECS.States.Systems`). Patching `EntityUtility.AddTile`
+therefore sees the equipment slots named above and that debug command, and none
+of the others. A mod that means to observe every tile added during play has to
+work at the buffer or at `ApplyAdd`, not here. Even that misses world
+generation: terrain, dungeons and custom scenes write their tiles straight into
+the sub-map with `TileAccessor.Set`
+(`PugWorldGen.CustomScenes:ApplySpawnedCustomSceneSystem:ApplyCustomScene:32`).
 
 `AddTile`'s parameters carry no player or inventory reference, so a mod that
 needs that context has to capture it upstream. The patch mechanics — priority,
@@ -505,10 +559,10 @@ path wholesale — are in [Harmony and ECS](harmony-and-ecs.md).
 
 ## The placement permission model
 
-Whether an item may be placed on a given tile is decided by
+Whether the **tile** at a position permits an item is decided by
 `PlacementHandler.ShouldCheckPlaceObjectOnTile`
-(`Pug.Other:PlacementHandler:ShouldCheckPlaceObjectOnTile:1`), and it grants
-permission through **two independent, OR-ed routes**:
+(`Pug.Other:PlacementHandler:ShouldCheckPlaceObjectOnTile:1`), mainly through
+**two independent, OR-ed routes**:
 
 1. **`PlacementCD` bool flags** — `canPlaceOnWalkableTiles`, `canPlaceOnWater`,
    `canBePlacedOnLava` (which is `water` with `tileset == 3`), `canPlaceOnPit`,
@@ -525,7 +579,18 @@ permission through **two independent, OR-ed routes**:
 2. **An object list** — `ObjectCanBePlacedOnObject(<the ObjectID the target TILE
    maps to>, …, canBePlacedOnObjects)` at
    `Pug.Other:PlacementHandler:ShouldCheckPlaceObjectOnTile:56`, which sets
-   `foundValidTileToPlaceOn = true` **regardless of every flag**.
+   `foundValidTileToPlaceOn = true` **regardless of every flag**. A tile at that
+   position on the item's veto list still takes the permission back
+   (`Pug.Other:PlacementHandler:ShouldCheckPlaceObjectOnTile:71-78`).
+
+**That is not yet the whole decision.** `CanPlaceObjectAtPosition` also runs
+`CheckEntityIsBlockingPlacement` over the entities standing there, against the
+same two lists: a listed entity normally permits the placement (a waypoint, an
+indestructible object or an ore boulder blocks it all the same), an unlisted one
+can block it. The position is accepted if a tile *or* an entity permits it and
+nothing blocks it (`Pug.Other:PlacementHandler:CanPlaceObjectAtPosition:149`).
+Further checks can still refuse it, an `immune` tile and a missing line of sight
+among them.
 
 **Trap: bridges use route 2, not route 1.** Measured live on `WoodBridge`, the
 `PlaceableObject` master gate (hash `-975748197`) is `True`, but
@@ -558,7 +623,8 @@ Measured contents under `-789473209`:
 | `Rail` | `ConveyorBelt`, `ElectricalDoor` |
 
 The rail entry is independently observable in game: rails can be placed on
-conveyor belts.
+conveyor belts. Both of its entries are objects rather than tiles, so they take
+effect in the entity check, not in route 2.
 
 `ObjectCanBePlacedOnObject` is a plain membership scan — veto list first as a
 hard block, then the allow list, where a hit returns `true` with no further
@@ -572,7 +638,7 @@ Note that permission and layer rules are separate gates. Being allowed to place
 a rail on a pit does not conjure a substrate: the rail still needs `ground` or
 `bridge` underneath once permission is granted.
 
-### Changing the list requires the bake-time hook
+### Changing the list means editing the prefab before a world is converted
 
 `PlaceableObjectConverter.Convert(PlaceableObjectAuthoring)`
 (`Pug.ECS.Conversion:PlaceableObjectConverter:1`) **does run in the shipped
@@ -587,15 +653,20 @@ scans the executing assembly and every loaded assembly referencing it;
 abstract `Convert(T authoring)` — the same conversion pipeline that [database and baking](database-and-baking.md#changing-a-vanilla-objects-baked-data)
 describes for `PugDatabasePostConverter`.
 
-The accurate reason to prefer the `PostConvert` seam is **ordering, not
-non-existence**: `Convert` snapshots the list
+**A `PostConvert` patch works, and its edit lands one conversion late.**
+`Convert` snapshots the list
 (`SetPropertyList("PlaceableObject/canBePlacedOnObjects", …)`,
 `Pug.ECS.Conversion:PlaceableObjectConverter:Convert:67`) and all converters run
 before any post-converter
 (`PugConversion:ConversionManager:ConvertEnqueuedObjects:1-40`), so a
-`PostConvert` mutation lands in the *next* conversion pass.
+`PostConvert` mutation lands in the *next* conversion pass. It is not the only
+seam. Any edit of the authoring list that comes before the played world is
+converted is read by that conversion, so from the code one made in `IMod.Init` is
+in time as well: Caveling Divining Rod and Complete Tools edit a station's
+`canCraftObjects` that way ([database and baking](database-and-baking.md#injecting-a-craftable-into-a-vanilla-station-at-runtime)). For this list only
+the `PostConvert` seam has been tried on a vanilla prefab, in `auto-rail-bridges`.
 
-That next pass comes within the same session, because each world is converted
+The next pass comes within the same session, because each world is converted
 separately and the mutation stays on the in-memory prefab: `ECSManager.Init`
 converts the Default World first (`Pug.Other:ECSManager:Init:13-25`), and every
 world load or join later runs `ConvertAuthoringDataRoutine`, which converts the
@@ -609,8 +680,10 @@ played in, while the Default World keeps the unpatched list — and so does
 its `ECSManager.Init` converts the Default World too
 (`DedicatedServer/Pug.Other:ECSManager:Init:13` in the server build), and its
 log shows that conversion before the ServerWorld's. Observed working in
-`auto-rail-bridges` on 1.3.0.2 in a host session; the edit's effect on a
-dedicated server has not been measured.
+`auto-rail-bridges` on 1.3.0.2 in a host session. On a dedicated server the
+edited list itself has not been read back, but another authoring list edited
+before the server world's conversion was, and held the edit
+([database and baking](database-and-baking.md#injecting-a-craftable-into-a-vanilla-station-at-runtime)).
 
 Two consequences. `PostConvert` runs again on every one of those conversions, so
 the edit has to be idempotent — add an entry only if it is missing. And the
@@ -634,34 +707,43 @@ object can have several blocks) →
 route through `DatabaseConversionUtility.GetPrefabList(...)` and
 `ObjectInfo.prefabInfos[].ecsPrefab` no longer compiles on 1.3; [database and baking](database-and-baking.md#injecting-a-craftable-into-a-vanilla-station-at-runtime)
 has the two versions side by side. Filter on `PugDatabaseAuthoring` first, since
-a prefix on `PostConvert` fires for every converted root object. Identify the
-game's own prefabs by their `objectID` enum, not by `objectName` string —
-objects a mod adds are a different case and are commonly looked up by name.
-Useful constants: `ObjectID.Pit = 233`, `ObjectID.Water = 232`. The Default
-World's bake runs after `EarlyInit` and before `Init`, so binding the patch in
-`IMod.EarlyInit` is what catches it; the world conversions that follow come
-later still. The full `PostConvert` pattern is in [database and baking](database-and-baking.md).
+a prefix on `PostConvert` fires for every converted GameObject, children included.
+Identify the game's own prefabs by their `objectID` enum, not by `objectName`
+string — objects a mod adds are a different case and are commonly looked up by
+name. Useful constants: `ObjectID.Pit = 233`, `ObjectID.Water = 232`. The Default
+World's bake runs after `EarlyInit` and before `Init`. A `[HarmonyPatch]` class
+catches it without further help, because the loader applies it while it loads the
+mod, before `EarlyInit`; what has to happen in `IMod.EarlyInit` is binding any
+setting the patch reads. The full `PostConvert` pattern is in [database and baking](database-and-baking.md).
 
 **Permission has to exist before placement runs.** `canPlaceObject` is computed
 in `UpdatePlaceablePosition`, and `PlaceItem` returns early at
 `Pug.Other:PlaceObjectSlot:PlaceItem:4` when it is false. You cannot "place
 first and justify it afterwards" — a hook that would insert the supporting tile
-is never reached.
+is never reached. `PlaceItem` has further early returns after that one: the wait
+between ground and wall, the one-second lock on the same spot, and the check that
+the item can be consumed (`Pug.Other:PlaceObjectSlot:PlaceItem:14-34`).
 
-### Placement flags are re-initialised every tick
+### Placement flags are re-initialised every tick while a placing tool is held
 
 `PlacementHandler.Activate` — the call that populates `PlacementCD` from the
 object's properties — is invoked from
 `SelectedEquipmentChangeSystem.EquippedSlotChangeJob`
 (`Pug.Other:EquippedSlotChangeJob:4`, call at
-`Pug.Other:EquippedSlotChangeJob:Execute(EquippedObjectCD, …):60`).
+`Pug.Other:EquippedSlotChangeJob:Execute(EquippedObjectCD, …):60`). A hook on it
+also fires for `InventoryUtility.CanPlaceSeed`
+(`Pug.Other:InventoryUtility:CanPlaceSeed:7`), which runs it on a `PlacementCD` of
+its own when automation plants a seed, with no player involved.
 
 **Trap: do not read that system's name as its cadence.** Its `OnUpdate`
 schedules the job **unconditionally every tick**
-(`Pug.Other:SelectedEquipmentChangeSystem:OnUpdate:2-5`; its queries carry no
-`SetChangedVersionFilter`), and the `Activate` call sits *outside* the
-equip-change branch above it. The flags are refreshed per tick, not only when
-the equipped item changes.
+(`Pug.Other:SelectedEquipmentChangeSystem:OnUpdate:2-5`; that job's query carries
+no `SetChangedVersionFilter`), and the `Activate` call sits *outside* the
+equip-change branch above it. So the flags are refreshed per tick, not only when
+the equipped item changes — while one of seven slot types is equipped: place
+object, bucket, watering can, paint tool, hoe, roofing tool and shovel
+(`Pug.Other:EquippedSlotChangeJob:Execute(EquippedObjectCD, …):58`). With anything
+else in hand they keep their last values.
 
 A mod that mutates those flags should nevertheless clear its own mutation on
 every invocation — not because vanilla forgets to, but because a hook cannot
@@ -695,22 +777,32 @@ no amount of lookup juggling will get you an inventory; move the work to
 whatever happens to lie in the slot at that instant — so an inventory operation
 that gets queued in between makes your mod eat the wrong item. That is silent
 data loss for the player, and because it needs a race to happen it will not show
-up in an unhurried manual test. With the argument set, the consume fails
-instead, which is the direction you want this failure to go.
+up in an unhurried manual test. With the argument set, a wrong item makes the
+consume fail instead, which is the direction you want this failure to go. The
+return value says less than it seems to: too small a stack is consumed first and
+reported as `false` afterwards
+(`Pug.Other:InventoryUtility:ConsumeEntityAt:8-11`).
 
 `Create.ConsumeEntityAt(Entity inventory, int index, …)`
 (`Pug.Other:Create:ConsumeEntityAt:1`, class `Create` at `Pug.Other:Create:1`)
-looks like an overload of the same method but is not — it is a different class.
-It builds an `InventoryChangeData` command and pushes it onto the
-inventory-update buffer; it consumes nothing itself.
-`InventoryUtility.ConsumeEntityAt` above already takes an `Entity inventory`, so
-reaching for `Create`'s version for that reason buys nothing.
+looks like an overload of the same method but is not — it is a different class,
+and it consumes nothing. It only builds and returns an `InventoryChangeData`
+command; the caller has to add it to the `InventoryChangeBuffer`, as vanilla's
+placement does (`Pug.Other:PlaceObjectSlot:PlaceItem:62-66`), and a mod that calls
+it and stops there has done nothing at all, without an error.
+
+**From a placement hook it is still the one to use.** The direct method needs an
+`InventoryHandlerShared`, which such a hook does not have. The queued command
+takes `optionalTargetObjectID` too, and since it runs later than you issue it, it
+needs the argument more.
 
 ## Entity radii: loaded is not observed
 
 Core Keeper keeps chunks loaded in a bubble around the **player**, driven by
 `KeepAreaLoadedCD` on the player entity (set at conversion to
 `KeepLoadedRadius = 300`, `StartLoadRadius = 250`, `ImmediateLoadRadius = 200`).
+The component is not tied to the player: world generation puts one on an area
+while it is being generated, and a mod can put one on an entity of its own.
 The named constants:
 
 | Constant | Value |
@@ -722,25 +814,34 @@ The named constants:
 | `UNLOADED_WORLD_SEGMENT_SIZE_LOG2` | 7 (serialized world segment = 128 tiles) |
 
 `UnloadToSerializeWorldSystem` / `FindUnloadedChunksToLoad`
-(`Pug.Other:UnloadToSerializeWorldSystem:7-1043`) build the keep-loaded, load and
-load-immediately circles from those radii: a segment's entities are destroyed
-when its AABB overlaps no 300-circle, and re-created when it overlaps the 250 or
-200 circles.
+(`Pug.Other:UnloadToSerializeWorldSystem:7-1043`) build the keep-loaded, load
+and load-immediately circles from those radii. The unit is a DOTS entity chunk,
+not a world segment: its entities are destroyed when the box around their
+positions overlaps no 300-circle
+(`Pug.Other:UnloadChunksTooFarAway:Execute:13-23`), and re-created when it
+overlaps a 250-circle — or, once ten chunks have been loaded in the same tick,
+only a 200-circle (`Pug.Other:FindUnloadedChunksToLoad:Execute(Entity, …):3-7`).
 
-`defaultSimDistance = 100` and `SessionConfiguration.SimulationDistance = 50`
-exist but are unreferenced in the shipped DLLs — **the player load bubble is not
-shrinkable by any in-game setting.**
+**No in-game setting shrinks the player load bubble.** The three radii are
+constants. `SessionConfiguration.SimulationDistance = 50` looks like such a
+setting and has no reader.
 
-Client ghost relevancy is a much smaller and entirely separate thing: `SpawnRect
-(22,14)` / `DespawnRect (24,16)`. A scan that resolves the ServerWorld therefore
-sees entities out to 200-300 tiles, not the ~24-tile client ghost set;
-multiplayer world separation is covered in [multiplayer and server](multiplayer-and-server.md).
+Client ghost relevancy is a much smaller and entirely separate thing. The server
+starts sending an entity to a client when it is within **21 tiles horizontally and
+14 vertically** of that client's camera, and stops beyond 23 or 16. That is half
+a screen of 15 × 8 plus a margin of 6, and 2 more before the ghost is dropped
+(`Pug.Other:SetGhostRelevancySetSystem:UpdateRelevancyForConnection:11-24`,
+constants at `Pug.Other:SetGhostRelevancySetSystem:PlayerToScreenEdgeDistance:1`,
+`Pug.Other:SetGhostRelevancySetSystem:DefaultScreenDistanceToSpawn:1` and
+`Pug.Other:SetGhostRelevancySetSystem:DespawnDistance:1`). Some entities carry a
+distance of their own in `OverrideClientSyncDistanceCD` — those larger than one
+tile, and light sources, among others — and active players are sent to every
+client at any distance. (Up to 1.2 the same system used `SpawnRect (22,14)` and
+`DespawnRect (24,16)`.)
 
-**unverified** — those two names and their values were read from `1.2.1.5` and
-occur **nowhere** in the `1.3.0.2` checkout, so the mechanism was renamed,
-restructured or removed. The wider claim (server sees far more than the client
-ghost set) rests on the chunk-load radii above and is unaffected; what needs
-re-deriving is the ghost relevancy figure itself.
+A scan that resolves the ServerWorld therefore sees entities out to 200-300 tiles
+rather than that ghost set — provided its query includes disabled entities, which
+is the next section. Multiplayer world separation is covered in [multiplayer and server](multiplayer-and-server.md).
 
 ### `IncludeDisabledEntities` is mandatory for a world scan
 
@@ -749,64 +850,103 @@ loaded out to the 200-300 radii above. Disabled is not unloaded — but a DOTS
 query skips disabled entities by default.
 
 **A query built without `EntityQueryOptions.IncludeDisabledEntities` therefore
-sees only a fraction of what is loaded**, no matter how large the load bubble is.
-Measured in one world, such a scan reached roughly 40 tiles against a 300-tile
-load radius. This is the first thing to check when a world scan "only finds the
-ones near me": it is a query option, not a radius problem, and no amount of
-walking around fixes it.
+sees only what lies within about 100 tiles of a player's camera**, no matter how
+large the load bubble is. The limit comes from `DisableEntitiesSystem`, which
+runs in the server world only:
 
-**Do not pin that distance to a constant.** `Pug.Base` declares
-`DISTANCE_FROM_PLAYER_TO_UPDATE_ENTITY = 40`, which is tempting to cite and is
-**dead** — the name occurs exactly once in the whole decompile, at its own
-declaration, with no reader anywhere. Whatever governs the disable distance now,
-it is not that field, so treat the measured figure as a measurement and re-measure
-it rather than trusting the number.
+- The radius is `_distToEnable = math.max(50, 100)`
+  (`Pug.Other:DisableEntitiesSystem:OnCreate:6`), so 100 tiles, around each
+  player's camera position rather than the player entity
+  (`Pug.Other:AddEnablePositionsNearPlayersJob:Execute(PlayerGhost):3-4`).
+- An entity without a `PhysicsVelocity` — a placed object, scenery — gets 9 tiles
+  of padding and is disabled beyond **109**; one with it, such as a creature,
+  beyond 100.
+- It is re-evaluated every half to one second and spread over ticks, so the edge
+  is not sharp while a player moves.
 
-### The trap
+It has been the same from 1.2.1.5 to 1.3.1.3. An entity with `DontDisableCD` is
+exempt, and `EnableEntitiesInCircleCD` or `EnableEntitiesInBoxCD` keeps a further
+area enabled; StoragePlus does both for its own blocks.
 
-**A loaded entity is not necessarily an observed one.** Rule out the query option
-above first — the two effects are numerically distinct, one cutting off at 40
-tiles and the one below at around 91. Measured in game, base placed-object
-entities leave a mod's per-scan query set at only **~91-115 tiles**
-from the player — far inside the 200-tile load floor. That boundary matches no
-named constant. The best-supported explanation is DOTS `ArchetypeChunk` unload
-granularity: a container and a workbench standing next to each other are
-different archetypes, hence different chunks with different AABBs, so one can
-leave the query while the other stays. A camera reference-frame offset may
-contribute.
+This is the first thing to check when a world scan "only finds the ones near me":
+it is a query option, not a radius problem, and no amount of walking around fixes
+it.
+
+**`DISTANCE_FROM_PLAYER_TO_UPDATE_ENTITY = 40` in `Pug.Base` is not that
+distance**, tempting as the name is. No code was found that disables entities at
+40 tiles. That the name occurs only at its declaration proves nothing by itself:
+it is a `const`, and the compiler replaces a `const` by its value wherever it is
+used. (Until 2026-12-29 this section gave 40 tiles as a measured reach. No such
+measurement exists; the figure was that constant.)
+
+### Correction: there is no second cut-off at about 91 tiles
+
+This chapter used to describe a separate effect here: placed objects leaving a
+mod's per-scan query set at **~91-115 tiles** from the player, far inside the
+200-tile load floor, explained by the granularity in which DOTS chunks are
+unloaded. The observation, made in game by item-checklist, stands. The
+explanation does not:
+
+- That scan's query lacked `IncludeDisabledEntities`, and 91-115 lies around the
+  109 tiles at which a placed object is disabled. That is most likely what it saw.
+  The lower end is not fully explained; the scan measured from the player, the game
+  measures from the camera.
+- Chunk unloading cannot do it. A chunk's box contains the position of every
+  entity in it, so a chunk holding one 91 tiles away always overlaps the 300-circle
+  and stays loaded.
+
+That the option alone removes the dropout follows from the code; it has not been
+re-run in game.
 
 **Consequence for any spatial-scan mod** that self-heals, prunes, or asks "is
 this thing still there?": you may only infer "not observed ⇒ destroyed" inside
-the **observed** boundary (~91), never at the load radius (200). Choosing a
-prune threshold just under `ImmediateLoadRadius` — say 180, which looks
-conservative — deletes loaded-but-unobserved entities as the player walks away
-and quietly destroys your own records. A safe threshold is well below the
-observed dropout (48 is comfortable), ideally combined with a
-"would-be-observed" gate that mirrors whatever coverage rule your scan itself
-uses.
+the boundary your query observes — about 100 tiles without the option, the
+200-tile load radius with it. Choosing a prune threshold just under
+`ImmediateLoadRadius` — say 180, which looks conservative — with a query that
+lacks the option deletes disabled entities as the player walks away and quietly
+destroys your own records. A safe threshold is well below the observed boundary
+(48 is comfortable), ideally combined with a "would-be-observed" gate that mirrors
+whatever coverage rule your scan itself uses.
 
 ## Player-placed versus world-spawned
 
-Core Keeper has no concept of a "base" and no per-object provenance. Both
-questions that follow from that sound easy and are not.
+Core Keeper has no concept of a "base", and it marks the origin of only some
+objects. Both questions that follow from that sound easy and are not.
 
-### There is no "world-spawned vs. player-placed" signal — stop looking for one
+### Only what a custom scene spawned carries a provenance mark
 
-Three rounds of in-game probing turned up no object-level discriminator, and the
-collisions are not near-misses:
+The game tags entities it instantiates from a custom scene with
+`CustomSceneObjectCD`
+(`PugWorldGen.Dungeons:CustomScenePrefabUtility:CreateWithOverrides:4`), writes
+the tag into the save and restores it from there. It uses it for this very
+question: the query that counts cherry blossom trees for an achievement excludes
+entities that have it. So **an object with `CustomSceneObjectCD` was not placed
+by a player**; no code was found that gives it to a placed object. On a 1.3.1.3
+dedicated server that loaded a saved world (2026-12-29), 1,027 of 3,647 loaded
+entities had it, the Core and all six waypoints among them, so it does survive a
+save. Whether an object a player has just placed lacks it was read in the code and
+not checked there. Two limits:
+
+- **Its absence proves nothing.** Dungeon objects spawned by plain `ObjectID` and
+  procedurally spawned environment do not get it.
+- It is no ghost field, so test it in the server world.
+
+(Until 2026-12-29 this section said that no such signal exists and told the reader
+to stop looking for one.)
+
+For everything without the tag, three rounds of in-game probing turned up no
+discriminator, and the collisions are not near-misses:
 
 | Candidate | Why it fails |
 |---|---|
 | `cat`, `stack`, `icon` | Uniformly true on both sides |
 | `craft` (is it craftable) | Collides — a potted bush is craftable, a trophy is not, and both are furniture |
 | Object tags | Collide — `Stalagmite` (5610) and `WaterLily` (5614) are tag-less, exactly like `WayPoint` (6514), which the classification has to include |
-| `DontDropSelfCD` | An `IEnableableComponent` present on *everything*, and its enabled state is not stable from inside the sandbox |
-| `DiggableCD` / `DestructibleObjectCD` | Collide — `Stalagmite` ≡ `CavelingFloorTile`, and `GraveTree` ≡ `WayPoint` ≡ `Idol` ≡ `RuinsPiece` |
+| `DontDropSelfCD` | An `IEnableableComponent` that conversion gives to everything with a drop-related component, so to practically every placeable; its enabled state was not stable from inside the sandbox |
+| `DiggableCD` / `DestructibleObjectCD` | Collide — `Stalagmite` ≡ `CavelingFloorTile`, and `GraveTree` ≡ `WayPoint` ≡ the idols ≡ `RuinsPiece1`-`4` |
 | `MineableCD` | Not a discriminator either |
 
-This is a property of Core Keeper's data, not a search that was given up on too
-early. The sanctioned fallback is a curated tag + `ObjectID` list that the user
-can edit.
+The fallback for these is a curated tag + `ObjectID` list that the user can edit.
 
 ### The moment of placement is recorded on the player, not the object
 
@@ -819,13 +959,18 @@ the placed tile to `PlacementCD.positionLastPlacedAt`
 (`Pug.ECS.Components:PlacementCD:9-13`), so the placing client holds them
 whether it predicted the placement or received it from the server. A client that
 reads its local player's `PlacementCD` every frame therefore sees each of its
-own placement attempts as a new `timeSincePlaced.startTick`, together with the
-tile. That needs no Harmony patch and, in particular, not the process-wide Burst
-change a patch on the placement path would bring (see [Harmony and ECS](harmony-and-ecs.md)).
+own placements that got past the first checks as a new
+`timeSincePlaced.startTick`, together with the tile. That needs no Harmony patch
+and, in particular, not the process-wide Burst change a patch on the placement
+path would bring (see [Harmony and ECS](harmony-and-ecs.md)). It describes vanilla placement:
+PlacementPlus places a whole brush under one `startTick` and records only its
+corner tile, the one with the lowest `x` and `z`, so the watch sees at most one of
+its objects.
 
 **A new `startTick` means a placement was attempted, not that an object
 spawned.** Both writes come before checks that can still abort the placement —
-the consume check (`Pug.Other:PlaceObjectSlot:PlaceItem:31`) and, for an object,
+the consume check (`Pug.Other:PlaceObjectSlot:PlaceItem:31`), the object-type
+check (`Pug.Other:PlaceObjectSlot:PlaceItem:35`) and, for an object,
 the object-properties check (`Pug.Other:PlaceObjectSlot:PlaceItem:72`) — and a
 tile placement (`Pug.Other:PlaceObjectSlot:PlaceItem:57`), which spawns no
 object at all, writes them as well. So pair the record with the object that
@@ -839,12 +984,15 @@ placement, where the spawn position is shifted by `wallSideToPlaceObject`
 `positionLastPlacedAt` for a seed (`Pug.Other:SeederSlot:PlaceItem:82`) without
 restarting the timer, so seeding is invisible to a watch keyed on `startTick`.
 
-Observed working on 1.3.0.4 in singleplayer, for signs placed by the local player and
-matched against the sign's own spawn on the same tile. Whether another player's
-`PlacementCD` reaches this client is **unverified**. It is an event, not a property —
-nothing of it survives in the save.
+Observed working on 1.3.0.4, in singleplayer and against a local dedicated
+server, for signs placed by the local player and matched against the sign's own
+spawn on the same tile. From the code another player's `PlacementCD` reaches this
+client as well — it is sent to all clients
+(`Pug.ECS.Components:PlacementCDGhostComponentSerializer:GetState:13`), and active
+players are relevant to every connection — but that has not been tried in game. It
+is an event, not a property: the object it placed keeps nothing of it.
 
-### A workbench is CK's de-facto "the player built this" marker
+### A workbench is a strong sign of a player's base, not proof
 
 Neither position nor cluster density separates a base from a world structure,
 because CK's generated structures **pack** functional crafting stations: an
@@ -852,16 +1000,31 @@ abandoned camp ships with a campfire and a cooking pot, a mechanical vault with 
 seed extractor and a generator. A "two or more stations close together" filter
 fires on every one of them.
 
-What CK places in **no** world structure is a workbench. Validated against a real
-save: 11 workbenches, all at the Core base, none out in the world.
+What CK places in **few** world structures is a workbench. In one real save, 11
+workbenches all stood at the Core base and none out in the world. But the game
+does author some:
 
-So anchor on workbenches and take the stations inside a workbench's radius. Link
-**workbench → station only, never station → station** — chaining station to
-station walks straight back into the packed world structures.
+- **The `WoodRoom` dungeon room** spawns a `WoodenWorkBench` with a chance of
+  20 % (`WoodRoom.asset`, 1.3.1.3).
+- **At least six custom scenes** contain one: a wooden workbench in `SMClayAbandonedHut`
+  and `SMHiveAbandonedHut`, a fishing, boat or livestock one in
+  `FishingMerchantScene`, `FishingNetDeck`, `SeaHarborTown1` and `SMMeadowPen`.
+  Read from the scene table of 1.2.1.5; the scenes still ship on 1.3.1.3, whose
+  extraction does not show their contents, so scenes added since are not checked.
+
+(Until 2026-12-29 this section said that no world structure has a workbench, on
+the strength of that one save.)
+
+So drop entities carrying `CustomSceneObjectCD` first, which removes what the
+scenes placed, then anchor on the remaining workbenches and take the stations
+inside a workbench's radius. A `WoodRoom` bench gets through, since a dungeon room
+spawns it by `ObjectID`. Link **workbench → station only, never station →
+station** — chaining station to station walks straight back into the packed world
+structures.
 
 The reusable form of this: when you need "does the player own this place?",
-reach for a player-built marker object before any spatial or type-based
-heuristic.
+reach for an object players nearly always build and the world rarely has, before
+any spatial or type-based heuristic.
 
 ## Ore boulders
 
@@ -875,33 +1038,35 @@ the ore *yield*, not the health.** At `12,960,480` health for 1,800 ore that is
 ~7,200 health per unit of ore. Mistaking the yield for the health misestimates
 the scale by a factor of thousands and makes narrow health windows look
 unreachable when they are in fact enormous. A worked case: the mod.io mod
-*EternalOreBoulders* (6042718) does not prevent mining but heals afterwards —
+*EternalOreBoulders* (6481460) does not prevent mining but heals afterwards —
 every 30 ticks it sets every entity carrying `RequiresDrillCD` and
 `DontDropSelfCD` back to `maxHealth`, but only while `0 < health < maxHealth *
-0.1` (a boulder already at `health <= 0` is deliberately not reanimated). At
-Core Keeper's 20 Hz simulation rate (`defaultSimulationTickRate = 20`,
+0.1` (a boulder already at `health <= 0` is left alone). It counts
+`NetworkTime.ServerTick`, so at Core Keeper's 20 Hz simulation rate
+(`defaultSimulationTickRate = 20`,
 `Pug.Base:Constants:defaultSimulationTickRate:1`/`Pug.Base:SessionConfiguration:SimulationTickRate:2`)
-30 ticks is ≈1.5 s, not the ≈0.5 s a 60 Hz frame rate would give — if the mod is
-instead counting Unity frames rather than simulation ticks, the ≈0.5 s figure
-stands, but the qualitative point holds either way. That 10% window is 1.296
-million health wide — with eight drills at an 11× speed multiplier it stays open
-for roughly 12 minutes and, at 1.5 s per heal, some 480 heal opportunities. "The
-drill speed skips the window" is arithmetic that does not work out; when the
-numbers say a window cannot be missed, look for a situation in which the system
-is not running at all rather than for a collision.
+that is every 1.5 s. The 10% window is 1.296 million health wide, and drills do
+not cross it quickly, because a boulder damps heavy drilling: the damage of the
+last second scales the next by `0.9^(damage × 0.0137)`
+(`Pug.Automation:MiningMineablesJob:Execute(MineableCD, …):21`). Computed from that
+formula, steady drilling removes at most about 255 health per second, however many
+drills are attached, so the window stays open for well over an hour — thousands of
+heal opportunities. (Until 2026-12-29 this passage said twelve minutes, without
+the damping.) "The drill speed skips the window" is arithmetic that does not work
+out; when the numbers say a window cannot be missed, look for a situation in which
+the system is not running at all rather than for a collision.
 
 ### `RequiresDrillCD` selects exactly the ore boulders
 
 Exactly one converter hands out `RequiresDrillCD`: `DestructibleObjectConverter`,
 gated on `DestructibleObjectAuthoring.requiresDrill`
-(`Pug.ECS.Conversion:DestructibleObjectConverter:1-11`). Of the 177 prefabs carrying
-`DestructibleObjectAuthoring`, exactly **12** set `requiresDrill: 1` — the ten
-ore types plus two scene variants. Counted against the unpacked prefabs, not
-assumed.
+(`Pug.ECS.Conversion:DestructibleObjectConverter:1-11`). Of the 179 prefabs
+carrying `DestructibleObjectAuthoring` on 1.3.1.3, exactly **12** set
+`requiresDrill: 1` — the ten ore types plus two scene variants. Counted against
+the unpacked prefabs, not assumed.
 
-Amber Boulder and Crystal Meteor Boulder are *not* in that set. The flag draws
-precisely the line between a renewable ore source and a one-off world object,
-which makes it the discriminator you want.
+Amber Boulder and Crystal Meteor Boulder are *not* in that set. The flag separates
+what needs a drill from what does not, which makes it the discriminator you want.
 
 **Query for the component instead of hardcoding an ObjectID list.** A hardcoded
 list is not just more work — it silently misses any ore tier a future game update
@@ -915,32 +1080,38 @@ All ten ore types (`CopperOreBoulder` 2200 … `ReluciteOreBoulder` 2218) carry
 `isStackable: 1` and `prefabTileSize: 2×2`. Nothing in the prefab data marks
 them as world-only decoration.
 
-**The only gate is the creative catalogue, and it is a single runtime call.**
-Vanilla hangs the creative object browser off `UIManager.OnPlayerInventoryOpen`
-→ `if (_creativeModeUIShouldBeOn && Manager.saves.IsCreativeModeWorld() && …)
-creativeModeUI.ShowContainerUI()`
-(`Pug.Other:UIManager:OnPlayerInventoryOpen:15`). The mod.io mod *Item Spawner*
-(6103095) consists essentially of one prefix on that predicate:
+**What keeps them from the player is the creative catalogue, and one predicate
+gates it.** Vanilla hangs the creative object browser off
+`UIManager.OnPlayerInventoryOpen` → `if (_creativeModeUIShouldBeOn &&
+Manager.saves.IsCreativeModeWorld() && …) creativeModeUI.ShowContainerUI()`
+(`Pug.Other:UIManager:OnPlayerInventoryOpen:15`). A prefix on that predicate opens
+the browser — boulders included — in a survival world:
 
 ```csharp
 [HarmonyPatch(typeof(SaveManager), "IsCreativeModeWorld")]
 static bool Prefix(ref bool __result) { __result = true; return false; }
 ```
 
-which makes the browser — boulders included — available in any survival world.
-(Its own filter drops foreign-mod items with `objectID >= 30000` outside real
-creative worlds; vanilla 2200-2218 are unaffected. It bails out on
-`IsDedicatedServer`, so the patch has no effect on a dedicated server.)
+It opens more than the browser: the same predicate hides the Core's icon and the
+region title on the map, suppresses the title shown on entering a new biome, shows
+the creative options panel, and makes a new character skip the intro scene. An
+earlier mod.io mod called *Item Spawner* (6103095, no longer listed) consisted
+essentially of this prefix. The mod of that name today (6494682) is a different
+one: it has a browser of its own and spawns through the game's item command, for
+admins and creative characters.
 
 **The reusable lesson: Core Keeper separates "is this object placeable"
 (prefab data, `objectInfo.objectType`) from "may the player see it in the
 catalogue" (a runtime gate).** Never assume a world object is unreachable
 because the game never offers it to you.
 
-To make a genuinely non-placeable object placeable, the same mod's converter
-patch shows the minimal pattern: prefix `ConversionManager.RunConverters` and set
+To make a genuinely non-placeable object placeable, that earlier mod's converter
+patch showed the minimal pattern: prefix `ConversionManager.RunConverters` and set
 `gameObject.GetComponent<EntityMonoBehaviourData>().objectInfo.objectType =
-ObjectType.PlaceablePrefab`. Three lines, no bake-time work required.
+ObjectType.PlaceablePrefab`. A probe on a 1.3.1.3 dedicated server (2026-12-29)
+did that to `Plank`, and the server world's database then had it as
+`PlaceablePrefab`; placing one was not tried. The prefix needs a null check, since
+not every converted object carries that component.
 
 ## Livestock, pets and critters
 
@@ -960,7 +1131,7 @@ will silently include or exclude whole categories:
 
 Farm livestock are `ObjectType.Creature` (900) — confirmed in game, not
 inferred. They are marked by an empty `struct CattleCD` (`Pug.ECS.Components`),
-which `CattleConverter` assigns to every `: Cattle` prefab, so
+which `CattleConverter` assigns to every prefab with a `CattleAuthoring`, so
 `PugDatabase.HasComponent<CattleCD>(objectData)` determines the set without
 hardcoding IDs.
 
@@ -972,8 +1143,10 @@ hardcoding IDs.
 | Turtle | 1307 | 1308 |
 | Dodo | 1309 | 1310 |
 | Camel | 1311 | 1312 |
+| Raptor (new in 1.3) | 1313 | 1314 |
 
-`CattleFeedTray` (1301) sits inside that ID range but is a `Table`, not cattle.
+`CattleFeedTray` (1301) sits inside that ID range but is a placeable object, not
+cattle.
 
 **The baby↔adult relation is structural and readable at bake time.** The adult
 carries `BreedStateCD` (from `BreedStateAuthoring.babyType` via
@@ -983,20 +1156,22 @@ criterion — no name parsing needed.
 
 **Discovery is per `(objectID, colour variation)`.** Cattle have no
 `CanBeDiscoveredCD`, so there is no proximity discovery, but the game does
-discover them through the inventory-pickup path
-(`DetectUndiscoveredObjectsInInventory` → `SetObjectAsDiscovered`), keyed on the
-animal's **colour variant** as the variation. The consequence is
-counter-intuitive: a species you have only ever owned in a non-zero colour reads
-as undiscovered on its variation-0 row. A caged animal is stored as the
-*animal's* `ObjectID` plus aux data in a buffer.
+discover them through its scan of the player's inventory, the pouches, the item on
+the cursor and whatever chest or station is open (`DetectUndiscoveredObjectsInInventory` →
+`SetObjectAsDiscovered`), keyed on the animal's **colour variant** as the
+variation. The consequence is counter-intuitive: a species you have only ever
+owned in a non-zero colour reads as undiscovered on its variation-0 row. A caged
+animal is stored as the *animal's* `ObjectID` plus aux data in a buffer.
 
 **Enumerating a species' colour palette.** There is no per-species colour-count
 API — no `CattleInfosTable`, no `maxColors` field, and `GetObjectInfo(id, v)`
-falls back to variation 0 for every `v`, so it gives no "this variation exists"
-signal. The full set is nonetheless authored: each cattle prefab's
-`Pug.Properties.ObjectPropertiesCD` carries a `PossibleChildVariation[]` list
-under property id **`239678920`** — the breeding-outcome list that
-`Pug.Other.GetChildVariation` rolls from.
+falls back to variation 0 for every `v` without a row of its own, so it gives no
+"this variation exists" signal. The full set is nonetheless authored: each
+adult's `Pug.Properties.ObjectPropertiesCD` carries a `PossibleChildVariation[]`
+list under property id **`239678920`** (`Breed/PossibleChildVariations`) — the
+breeding-outcome list that `GetChildVariation` rolls from
+(`Pug.ECS.States.Systems:BreedStateJob:GetChildVariation:1`; in `Pug.Other`
+through 1.3.0.6).
 
 ```csharp
 PugDatabase.TryGetComponent<Pug.Properties.ObjectPropertiesCD>(objectData, out var props);
@@ -1005,15 +1180,16 @@ props.TryGetList(239678920, out NativeArray<BreedStateCD.PossibleChildVariation>
 // distinct list[i].Variation values = the species' colours
 ```
 
-Probed in game, every species yields `{0, 1, 2, 3, 4}` — five colours — and
-every colour of a *wild-caught* animal falls inside that set, so despite the
-name the list is the species' full palette, not a breeding-only subset. The call
+Probed in game, every species then in the game yields `{0, 1, 2, 3, 4}` — five
+colours — and the Raptor's prefab carries the same five. Every colour of a
+*wild-caught* animal seen fell inside that set, so despite the name the list is
+the species' full palette, not a breeding-only subset. The call
 is sandbox-safe; it needs `PugProperties.dll` in the runtime asmdef's
 `precompiledReferences` and the namespace-qualified
 `Pug.Properties.ObjectPropertiesCD`, and for the element type the assembly
 `BreedStateCD` ships in — `Pug.ECS.States.Components.dll` on 1.3.1.3,
-`Pug.ECS.Components.dll` on 1.3.0.6. Other unexplored property-list hashes on
-cattle: `396300893`, `1985931659`, `158600710`, `594131635`, `1126076739`.
+`Pug.ECS.Components.dll` on 1.3.0.6. `PugProperties.dll` also names every property
+id, so an unknown hash can be looked up there instead of guessed at.
 
 ### The cattle cage is consumed at two points
 
@@ -1023,21 +1199,15 @@ two distinct consume sites:
 
 | Event | Where | What happens |
 |---|---|---|
-| Capture | `CageCattle()` `Pug.Other:Casting:CageCattle:1` | Gated on `objectID == ObjectID.CattleCage`; calls `EntityUtility.DropPetInCage(...)`, `DestroyEntity(cattle)` (`Pug.Other:Casting:CageCattle:47`), then `Create.ConsumeEntityAt(.., 1, destroy: true, ..)` (`Pug.Other:Casting:CageCattle:51`) eats the empty box |
+| Capture | `CageCattle()` `Pug.Other:Casting:CageCattle:1` | Gated on `objectID == ObjectID.CattleCage`; on the server calls `EntityUtility.DropCattleInCage(...)` (`Pug.Other:Casting:CageCattle:46`) and `DestroyEntity(cattle)` (`Pug.Other:Casting:CageCattle:47`), then `Create.ConsumeEntityAt(.., 1, destroy: true, ..)` (`Pug.Other:Casting:CageCattle:51`) eats the empty box |
 | Release | `PlaceItem()` `Pug.Other:PlaceObjectSlot:PlaceItem:145` | The carried item is placed and consumed via `Create.ConsumeEntityAt(.., 1, destroy: false, ..)`, always one since 1.3.1 (before, `objectDataCD2.amount` for a creature); for a creature the placed variation comes from the item (`Pug.Other:PlaceObjectSlot:PlaceItem:132-135`); `Pug.Other:PlaceObjectSlot:PlaceItem:69` is the `else` branch, not the consume |
 
 **There is no "filled box" item.** This is the natural assumption and it is
-wrong. `DropPetInCage` spawns a `DroppedItem` that carries the
-animal itself as an **`ObjectType.Creature` item**, preserving its auxiliary
+wrong. `DropCattleInCage` (`Pug.Other:EntityUtility:DropCattleInCage:3-23`; named
+`DropPetInCage` up to 1.2, with the same body) spawns a `DroppedItem` that carries
+the animal itself as an **`ObjectType.Creature` item**, preserving its auxiliary
 data — `NameCD`, `MealsEatenCD`, `BreedToggleCD` — while the cattle entity is
 destroyed. The box is gone; what you hold is the animal.
-
-**unverified** — `DropPetInCage` does not exist anywhere in the `1.3.0.2`
-checkout, and `CageCattle` (which still does) no longer calls it: its body was
-rebuilt around `IsValidEntityToCage` and a `SphereCastAll`. The described
-outcome may well still hold, since it is about what the dropped item *is*, but
-the mechanism above it was read from `1.2.1.5` and needs re-deriving before
-anything is built on the detail.
 
 That changes how you detect a release: test `objectType == Creature` **and**
 `CattleCD` on the prefab. Testing for a cage object finds nothing.
@@ -1057,29 +1227,30 @@ patching something a nested job calls — as `PlaceItem` is, from
 **Trap: the data-only loot path does not fire on placement.** Emitting an empty
 `CattleCage` through `SpawnsItemsOnUseCD` / `OpenItemAndSpawnLoot`
 (`Pug.Other:Casting:OpenItemAndSpawnLoot:1`) looks like an elegant way to avoid
-a Burst patch entirely — it is a dead end. That path is not reached when an item
-is *placed*, so a pure CoreLib data patch cannot dispense anything at placement
-time. This was tested and rejected before the equivalent mod was built as a code
-patch instead. (Verified for this case; whether the path never fires on *any*
-placement is **unverified**.)
+a Burst patch entirely — it is a dead end. That path belongs to *casting* an item:
+its only caller is `Casting.FinishCastingItem`
+(`Pug.Other:Casting:FinishCastingItem:43`), and no placement goes through it, so
+a pure CoreLib data patch cannot dispense anything at placement time. It would
+even break the cage, because casting looks for that component before it looks for
+an animal to catch.
 
 ### Pets
 
 Pets are `ObjectType.Pet` (802) — **not** `Creature`, which is a common wrong
 guess when relaxing a bake filter to "include pets".
 
-`SaveManager.SetObjectAsDiscovered` (`Pug.Other`
-~`Pug.Other:SaveManager:SetObjectAsDiscovered:1`) force-zeroes `variation` for
-anything with a `PetCD`, so `discoveredObjects2` only ever holds a pet at
-`(objectID, 0)`. **The game does not track which pet skins you have seen** — a
-skin collection is necessarily mod-owned state.
+`SaveManager.SetObjectAsDiscovered`
+(`Pug.Other:SaveManager:SetObjectAsDiscovered:1`) force-zeroes `variation` for
+anything with a `PetCD` (and for mounts and the bucket), so `discoveredObjects2`
+only ever holds a pet at `(objectID, 0)`. **The game does not track which pet
+skins you have seen** — a skin collection is necessarily mod-owned state.
 
 | Fact | Detail |
 |---|---|
 | Skin storage | Since 1.3.1 `PetSkinCD { DataBlockAddress currentSkin }` (`Pug.ECS.Components:PetSkinCD:currentSkin:2`), before that `{ int skinIndex }`: an `[InventoryAuxDataComponent]` in the world-global `InventoryAuxDataSystem` — not a variation, not a direct entity component |
-| Assignment | Random on hatch, from the pet's `PetSkinPoolBuffer` (`Pug.Other:PetInitSystem:OnUpdate:54`) |
+| Assignment | Random, from the pet's `PetSkinPoolBuffer` (`Pug.Other:PetInitSystem:OnUpdate:54`), when a pet item without aux data is first initialised — on hatching, or when the pet is given some other way |
 | ObjectID | All skins of a pet share one ID (`PetDog` = 1222) |
-| Skins of a pet | `PugDatabase.GetBuffer<PetSkinPoolBuffer>(id)`, one address per skin, baked from the `skins` of the pet's `PetDataBlock` (`Pug.ECS.Conversion:PetConverter:Convert:28-40`); `PetCD.maxSkins` and `Manager.ui.petInfosTable` are gone, the `PetInfosTable` resource still ships but is marked obsolete |
+| Skins of a pet | `PugDatabase.GetBuffer<PetSkinPoolBuffer>(id)`, one address per skin, baked from the `skins` of the pet's `PetDataBlock` (`Pug.ECS.Conversion:PetConverter:Convert:28-40`); `PetCD.maxSkins` and `Manager.ui.petInfosTable` are gone, the `PetInfosTable` resource still ships, but its talent and skin lists are marked obsolete |
 | Rendering | Gradient recolours of the base `ObjectInfo.icon` (`_GradientMap` from the `GradientMapDataBlock` at the skin's address, the pool's first skin when the stored one is not in the pool, `Pug.Other:UIManager:ApplyAnyIconGradientMap:5-20`, plus the `USE_GRADIENT_MAP` keyword on the `Amplify/UISpriteColorReplace` shader), not separate sprites; `GradientMapDataBlock` lives in `PugSprite.dll` (`PugSprite:GradientMapDataBlock:1`, global namespace) — only its base `ScriptableDataBlock` is in `ScriptableData.dll` (`ScriptableData:ScriptableDataBlock:1`) |
 | Stacking | Pets are non-stackable, one per slot |
 
@@ -1089,7 +1260,7 @@ an index was only a position in it. Old saves are converted on load through
 `PetSkinIndexToDataBlockMapping`, a resource that lists the addresses in the old
 index order and is marked as never to be changed
 (`Pug.ECS.Authoring:PetSkinIndexToDataBlockMapping:pets:1`): a world below version
-15 by `Pug.Other:ConvertPetSkinIndexesToAddressesSystem:OnUpdate:9`, a character
+15 by `Pug.Other:ConvertPetSkinIndexesToAddressesSystem:OnUpdate:4-9`, a character
 file by
 `Pug.Other:InventoryAuxDataSystemExtensions:MigrateLegacyPetSkinToAddress:7`. A
 pet or an index the list does not contain, a modded pet for one, loses its skin
@@ -1106,21 +1277,24 @@ either into index 0 ticks off a skin nobody owns, so wait instead of guessing.
 
 Reading the skin is sandbox-safe:
 `InventoryHandler.TryGetExtraInventoryData<PetSkinCD>(containedObject, out
-data)` (static; works for inventory and chest alike, since the aux data is
-world-global). For the currently summoned pet, go `PetOwnerCD.PetEntity` →
+data)`. It is static and works for inventory and chest alike, since the aux data
+is world-global, but it reads the **client** world and so is no use on a dedicated
+server. For the currently summoned pet, go `PetOwnerCD.PetEntity` →
 `PetCD.inventoryAuxDataIndex` → the same lookup.
 
-**Trap for possession counting: a summoned pet is already in the inventory.** Its
-item stays in the pet slot of the player's `ContainedObjectsBuffer` while the pet is
-out; the game removes a pet whose slot no longer holds it
-(`Pug.Other:HandlePetSpawnAndDespawnJob:Execute(Entity, …):36`). An inventory scan
-therefore finds it, and counting the entity behind `PetOwnerCD.PetEntity` as well
-makes one pet two. This paragraph said the opposite until 2026-12-17, and
-item-checklist had that bug.
+**Trap for possession counting: a summoned pet is already in the inventory.**
+Its item stays in the pet slot of the player's `ContainedObjectsBuffer` while
+the pet is out; the game removes a pet whose slot no longer holds it
+(`Pug.Other:HandlePetSpawnAndDespawnJob:Execute(Entity, …):36`). A scan of the
+whole buffer therefore finds it (the pet slot has an `InventoryHandler` of its
+own, so a scan through another handler may not), and counting the entity behind
+`PetOwnerCD.PetEntity` as well makes one pet two. This paragraph said the
+opposite until 2026-12-17, and item-checklist had that bug.
 
-Pets also carry generic `Level` and `Value` defaults (in game, Level 7 / Value 6
-for every pet); those numbers are meaningless for pets and should not be
-surfaced.
+A pet's item `Level` is the authored value of its prefab, not the level it has
+earned by XP: 7 for most of the 19 pets on 1.3.1.3, 10 to 16 for the rest. Its
+`Value` is computed and read 6 for every pet item-checklist probed. (This paragraph
+said Level 7 for every pet until 2026-12-29.)
 
 ### Critters
 
@@ -1129,19 +1303,20 @@ with the **same ObjectID** when caught with the Bug Net, and
 `SetObjectAsDiscovered` has no critter special case, so caught critters *are*
 discovery-tracked exactly like items.
 
-There are **25** obtainable critters, and a decompile-only survey does not find
-them all:
+There are **25** obtainable critters:
 
 | Group | ObjectIDs | Note |
 |---|---|---|
 | Net-catchable critters | 9800-9819 | 20 entries, no gaps |
-| Fireflies / glowbugs | 3500-3504 | `YellowFirefly` (`Pug.Base:ObjectID:YellowFirefly:1`, lower-case `f` — vanilla is inconsistent here), `BlueFireFly`, `GreenFireFly`, `RedFireFly`, `PurpleFireFly` (`Pug.Base:ObjectID:PurpleFireFly:1`); carry `FireflyCD`, **not** `CritterCD` |
+| Fireflies / glowbugs | 3500-3504 | `YellowFirefly` (`Pug.Base:ObjectID:YellowFirefly:1`, lower-case `f` — vanilla is inconsistent here), `BlueFireFly`, `GreenFireFly`, `RedFireFly`, `PurpleFireFly` (`Pug.Base:ObjectID:PurpleFireFly:1`); carry `FireflyCD` **as well as** `CritterCD` |
 
-Because the fireflies use a different component, following `TryCatchAnyCritters`
-in the decompile leads away from them entirely. They are bug-net catchable
-through a firefly path and appear in players' chests. `CritterCatcherCatchableCD`
-is *automation* catchability and is not a clean predicate for "catchable with a
-net".
+`CritterCD` finds all 25, and it is what the bug net tests:
+`TryCatchAnyCritters` catches whatever carries it, fireflies included
+(`Pug.Other:PlayerDealDamageJob:TryCatchAnyCritters:15`). `FireflyCD` only sets the
+fireflies apart. (Until 2026-12-29 this section said that fireflies lack
+`CritterCD` and are caught through a path of their own.)
+`CritterCatcherCatchableCD` is *automation* catchability: the 20 critters have it
+and the fireflies do not, so it is not a predicate for "catchable with a net".
 
 ### Pet talents
 
@@ -1155,12 +1330,18 @@ Pet talents are structurally unlike player talents, which live in `SaveManager`.
   **5 points**. Every caller is managed UI (`PetTalentUIElement.CanPlacePoints`,
   the pet-info `UpdatePointsText`), so it is Harmony-patchable **with no
   BurstDisabler**.
-- **Trap: patching `GetTotalTalentPoints` alone may not move the budget.**
-  Inlining a one-line method is a known Harmony pitfall: if the JIT inlines
-  that call inside `GetAvailableTalentPoints`, a patch on
-  `GetTotalTalentPoints` alone would not change what `GetAvailableTalentPoints`
-  returns. A mod that scales this budget patches both methods defensively,
-  against exactly that risk.
+- **Trap: patch `GetTotalTalentPoints`, not only `GetAvailableTalentPoints`, and
+  do not count the bonus twice.** The two UI callers use different ones:
+  `CanPlacePoints` calls `GetTotalTalentPoints` itself, while the label uses
+  `GetAvailableTalentPoints`, which calls the former in turn. Patching only
+  `GetAvailableTalentPoints` changes the number shown and not what can be spent.
+  Patching only `GetTotalTalentPoints` should reach both, unless the JIT has
+  inlined that one-line method into its caller, a known Harmony pitfall. On a
+  1.3.1.3 dedicated server (2026-12-29) it had not: a patch on
+  `GetTotalTalentPoints` alone changed what `GetAvailableTalentPoints` returned.
+  A mod that patches both all the same must not add its bonus to `__result` in
+  both: in `GetAvailableTalentPoints` it sets its own total minus
+  `PetExtensions.GetSpentTalentPoints(buffer)`.
 - **The server does not validate the budget.** `InventoryUtility.
   SetPetTalentPoints` writes `buffer[talentIndex].points = points` directly and
   trusts the client; the only enforcement anywhere is the client-side UI reading
@@ -1170,17 +1351,20 @@ Pet talents are structurally unlike player talents, which live in `SaveManager`.
   (binary, `points > 0`). Row `talentIndex / 3` unlocks once `spentPoints >=
   rowIndex`. `PetTalentBuffer` has `InternalBufferCapacity(9)` and is stored in
   the pet's inventory aux data alongside `PetSkinCD`.
-- **Level-up feedback is level-driven, not talent-driven.** `Pet.UpdateLevel`
+- **Level-up feedback is level-driven, not talent-driven.** `PetBase.UpdateLevel`
   fires the "PetLeveledUp" chat line, the `GainTalentEffect` puff and the success
-  tone on a level change, independent of the talent-point formula. Pet damage is
-  `GetDamage(xp, type)` via `GetLevelFromXP` — also independent.
+  tone when the local player's active pet gains a level, independent of the
+  talent-point formula. Pet damage is `GetDamage(xp, type, petDamageMult)` via
+  `GetLevelFromXP` — also independent. The third parameter is new in 1.3.1, so a
+  patch or call with the two-parameter signature no longer binds.
 
 ## Cooked food is combinatorial
 
-There is no curated dish list. Cooking combines **two** ingredients; the dish's
-`ObjectID` is one of **15 base families** — Soup, Cake, Cereal, Cheese, DipSnack,
+There is no curated dish list. Cooking combines **two** ingredients; the dish
+belongs to one of **15 families** — Soup, Cake, Cereal, Cheese, DipSnack,
 Fillet, FishBalls, PanCurry, Pudding, Salad, Sandwich, Smoothie, Steak, Sushi,
-Wrap — and the concrete identity is packed into the `variation`:
+Wrap — each with a base, a rare and an epic `ObjectID`, and the concrete identity
+is packed into the `variation`:
 
 ```csharp
 // the arguments are the two RAW ingredients, in either order
@@ -1193,50 +1377,62 @@ inside: golden plants and `StarlightNautilus` win by rule
 (`IngredientShouldBePrimary`), everything else by a seeded tiebreak
 (`FirstIngredientIsPrimary`). That normalisation is *why* the pair is symmetric
 — packing your own two arguments produces the wrong variation for about half of
-all pairs. It also decides the dish family: the **primary** ingredient's
-`CookingIngredientCD.turnsIntoFood` picks it.
+all pairs. It also decides the dish family and the tier the pot starts at: the
+**primary** ingredient's `CookingIngredientCD.turnsIntoFood` picks both. For most
+ingredients it names the family's base dish; for the golden plants and
+`StarlightNautilus` it names the **rare** one.
 
-The name is generated per pair (`Pug.Other`
-~`Pug.Other:PlayerController:GetObjectName:34`): `foodFormat` composes an
+The name is generated per pair
+(`Pug.Other:PlayerController:GetObjectName:34`): `foodFormat` composes an
 adjective (`FoodAdjectives/<secondary>`), a noun (`FoodNouns/<primary>`) and the
-dish type (`Items/<family>`), with grammatical gender. A "Mushroom Soup" is
-simply mushroom in both slots. Each pair is a genuinely distinct, separately
-tracked recipe: the in-game cookbook lists one row per variation via
-`Manager.saves.GetDiscoveredCookedFoods()` and shows no total — just the count
-discovered.
+dish type (`Items/<family>`), with grammatical gender. Mushroom in both slots
+makes a "Mushy Mushroom Soup". The save tracks every tier of a pair separately, as
+its own `(ObjectID, variation)`; the in-game cookbook lists one row per pair, at
+the tier the pot produces, via `Manager.saves.GetDiscoveredCookedFoods()`, and
+shows no total — just the count discovered.
 
-The arithmetic, measured in game on Core Keeper 1.2.1.5:
+The arithmetic. The figures for 1.2.1.5 were measured in game by item-checklist;
+those for 1.3.1.3 are counted from its ingredient prefabs, by a count that also
+reproduces the 1.2.1.5 column:
 
-| Quantity | Value |
-|---|---|
-| Distinct ingredient pairs | 3,003 (symmetric — `GetFoodVariation(a,b) == GetFoodVariation(b,a)`) |
-| Rarity tiers per pair | base and `rareVersion` unconditionally; `epicVersion` gated — see below |
-| Cooked-food `ObjectID`s (15 families × 3 tiers) | 45 |
-| Pairs whose epic tier is actually reachable | 858 |
-| Pairs whose epic tier is baked but phantom | 2,145 |
-| **Distinct obtainable dishes** | **6,864** — `3,003 × 2` (base + rare, unconditional) `+ 858` (reachable epic) |
+| Quantity | 1.2.1.5 | 1.3.1.3 |
+|---|---|---|
+| Usable ingredients (two obsolete ones left out) | 77 | 79 |
+| of which golden plants and `StarlightNautilus` | 12 | 12 |
+| Distinct ingredient pairs — symmetric, `GetFoodVariation(a,b) == GetFoodVariation(b,a)` | 3,003 | 3,160 |
+| Pairs without one of those twelve: reach **base and rare** | 2,145 | 2,278 |
+| Pairs with one: reach **rare and epic** | 858 | 882 |
+| Cooked-food `ObjectID`s (15 families × 3 tiers) | 45 | 45 |
+| **Distinct dishes cooking can produce** | **6,006** | **6,320** |
 
-**The epic tier is gated, not unconditional.** A `flag` in
+**Every pair reaches exactly two of the three tiers.** A pair with a golden plant
+or `StarlightNautilus` comes out of the pot rare, and its bonus roll can only give
+rare or epic; its base dish is never cooked. Any other pair comes out as the base
+dish, and its roll gives base or rare. (Until 2026-12-29 this section counted base
+and rare for every pair, which gave 6,864 on 1.2.1.5 — the golden pairs twice.)
+
+**The epic tier is gated.** A `flag` in
 `Pug.Other:InventorySlotUI:IncreaseCookingSkillAndSpawnExtraFoodIfWeShould:32-72`
 guards the epic counter (`num5++`) entirely: it requires a Rare-rarity Flower
 among the ingredients or any Legendary ingredient. Without it, only base and
-rare are reachable — which is why 2,145 of the 3,003 pairs have an epic
-`ObjectID`/variation baked into the database that no cooking roll can ever
-produce. That same roll (`ChanceToGainExtraCookedFood` →
-`ChanceForExtraCookedFoodToBeRare`,
+rare are reachable — which is why most pairs have an epic `ObjectID`/variation
+baked into the database that no cooking roll can ever produce. That same roll
+(`ChanceToGainExtraCookedFood` → `ChanceForExtraCookedFoodToBeRare`,
 `Pug.Other:InventorySlotUI:IncreaseCookingSkillAndSpawnExtraFoodIfWeShould:28-29`)
 shifts by one tier when `flag` is set: a roll that would otherwise add base
-instead adds rare, and one that would otherwise add rare instead adds epic.
+instead adds rare, and one that would otherwise add rare instead adds epic. The
+gate exists twice — `InventoryUtility` has a method of the same name with the same
+logic for a finished dish that a cookbook recipe replaces — so a mod that changes
+the odds has to change both.
 
-**Trap: the widely cited wiki figure of 5,550 dishes is wrong.** It lists three
-rarity colours and then multiplies by two — self-contradicting. The code has
-three tiers, and a runtime enumeration counts 3,003 pairs across them, of
-which only 858 ever reach epic.
+The wiki's 5,550 dishes fit the same two-tier rule for 74 ingredients (2,775
+pairs × 2). This chapter called that figure self-contradicting until 2026-12-29;
+it is an older count, not a wrong one.
 
-This still dominates any exhaustive item catalogue: a bake enumerates every
-baked `ObjectID`/variation row, phantom epics included, so the cooked block
-in a catalogue is larger than the 6,864 dishes a player can actually obtain.
-The exact ratio against the rest of the database moves with the game version
-and needs its own fresh count; what has not changed is that the block is
-large enough that any UI rendering it needs viewport virtualisation, because
-naive per-item `GameObject`s choke on it.
+Cooked food still dominates any exhaustive item catalogue: a bake enumerates every
+baked `ObjectID`/variation row, three per pair, so the cooked block in a
+catalogue is half as large again as what a player can cook. The exact ratio
+against the rest of the database moves with the game version and needs its own
+fresh count; what has not changed is that the block is large enough that any UI
+rendering it needs viewport virtualisation, because naive per-item `GameObject`s
+choke on it.
