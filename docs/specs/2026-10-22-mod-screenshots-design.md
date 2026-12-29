@@ -4,7 +4,8 @@
 - **Scope:** twelve published mods of this workspace — content work, no code
 - **Status:** **approved** 2026-10-22. Scope, capture method and destinations
   are decided; the motifs are proposals refined at capture time; the open points
-  at the end are settled when their mod's turn comes.
+  at the end are settled when their mod's turn comes. Motifs refreshed
+  2026-12-29 against the releases since; no picture had been taken by then.
 
 ## Why
 
@@ -16,7 +17,7 @@ way. One Workshop comment (Complete Tools, 2026-10-22) asked for real pictures
 instead of only the AI logo, and the reply promised screenshots within days.
 
 **The rule every picture has to meet:** it shows one real function of the mod,
-the way a player sees the game with that mod today — Core Keeper 1.3, English
+the way a player sees the game with that mod today — Core Keeper 1.3.1, English
 UI, a full-screen 16:9 frame, nothing around it.
 
 ## Goals, non-goals, anti-goals
@@ -78,7 +79,7 @@ exception noted below.
 | Item Checklist | 7 | `settings`, `controls` show `1.2.1.5`; `hud` shows `5,1%`; four have black bars |
 | Player Coordinates HUD | 1 | predates 1.1.0; on mod.io also uncropped 32:9 |
 
-Seven mods already carry a roadmap point for exactly this, with what is settled
+Six mods already carry a roadmap point for exactly this, with what is settled
 and what is open: `auto-rail-bridges`, `caveling-divining-rod`,
 `complete-tiny-font`, `item-checklist` (Iter-49), `player-coordinates-hud` and
 `simple-crafting-pool-extender`, each in its own `docs/roadmap.md`. This
@@ -104,7 +105,10 @@ of them.
   settled with that mod's other open points.
 - **Staged in World 0**, as every earlier gallery picture was (decided). This
   is a deliberate exception to the standing rule that World 0 is not used for
-  tests; it has the late-game stations the motifs need.
+  tests; it has the late-game stations the motifs need. Check first that the
+  divining rod and Complete Tools' tools are still in it: a world opened on
+  1.3.1 before their 1.3.1 releases may have lost them, and they then have to be
+  crafted again.
 - **Every mod as its last published version, no dev build at all**
   (decided). A dev build wins over the subscribed copy — the loader
   deduplicates by name — so before the round every fake-id dev install is
@@ -122,7 +126,9 @@ of them.
 
   For the record: on 2026-10-22, `main` was ahead of the release tag for six
   mods, and none of those differences shows in game — comments, log messages and
-  SDK GUID references only. The rule stands regardless.
+  SDK GUID references only. The rule stands regardless — and by 2026-12-29 it
+  had become necessary for Item Checklist too, whose `main` shows other sell
+  values than the published 1.6.0.
 - **Other mods out of frame where they are not the subject.** Item Checklist's
   counter, Player Coordinates HUD's readout and the divining rod's ring are on
   screen in normal play. Tool Resizer sets tool sizes itself and must be off for
@@ -163,6 +169,8 @@ first one is the one a gallery shows largest.
 4. The Mod Settings section with that setting. A separate picture, not a
    montage with 3 — the two are on different screens. *(Author's call.)*
 5. Optional: all twelve new tools side by side in the inventory.
+6. Optional: the Relucite Fishing Rod with its line out in lava. Works since
+   1.1.1; the published version has to be at least that.
 
 ### Complete Tiny Font — new
 
@@ -208,7 +216,8 @@ the Discord route.
 Keep the existing division, which its roadmap considers sound: the arrow ring
 pointing at dig spots, a find being dug up, the recipe at the Iron Workbench —
 now with the 1.1.1 art and the ring centred on the character. Optional fourth:
-its Mod Settings section.
+its Mod Settings section. The releases since, up to 1.3.0, change nothing
+visible.
 
 ### Simple Crafting Pool Extender — retake two
 
@@ -243,13 +252,22 @@ is current, but cropping off their black bars would leave them at 4112×2310
 beside 3520×1980. The retake can also fix what Iter-49 noticed in passing: a
 character at 3.2 % discovery shows nearly every row as `???`.
 
+1.6.0 adds the pets Momo and Dave the Diver, so the retake shows a new total.
+`main` holds an unreleased fix to the sell values of cooked dishes and three
+coins. If the round runs before that ships, keep those rows out of every
+picture that shows values; otherwise the gallery is wrong after the next
+release.
+
 ### Player Coordinates HUD — retake
 
 Its roadmap records the one picture as stale: it predates the five positions,
 the marker and the edge-flush alignment, so it is retaken rather than only
 cropped for mod.io (decided). Proposal: the readout bottom-left with
 its marker in normal play, the readout below the minimap, and the Mod Settings
-section where the position is chosen.
+section where the position is chosen. Since 1.2.0 that section also holds the
+*Coordinates* setting (*Map* or *Block*), so the third picture has to come from
+1.2.0 or later. The difference between the two values needs no picture of its
+own: it is at most 1 in a number.
 
 ## Order
 
