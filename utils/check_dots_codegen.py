@@ -12,9 +12,22 @@ been replaced by codegen" the first time the system runs.
 
 The compiled assembly in `Library/ScriptAssemblies/` tells the two cases apart.
 It is the output of the *last* compile, so after a build that did not recompile
-it still contains the generated code -- marked with `DOTSCompilerGenerated` --
-while the built mod has none. That is exactly the failure, detected without
-guessing from source text which constructs trigger generation.
+it still contains the generated code while the built mod has none. That is
+exactly the failure, detected without guessing from source text which constructs
+trigger generation.
+
+Two names serve as the sign of generated code, and neither is exact:
+
+- `__AssignQueries` is a method the generator writes into a system that uses an
+  entity query. It means a `.g.cs` is needed.
+- `DOTSCompilerGenerated` is an attribute Unity's jobs post-processor adds to an
+  assembly with jobs. Generated systems often bring jobs, but a mod with only
+  hand-written jobs or RPCs would carry it too, need no `.g.cs`, and be failed
+  here wrongly. No mod here is in that state.
+
+Complete Tools has only the first, Mod Settings Menu only the second. By the
+generator's source, a system whose only generated construct is `SystemAPI.Time`
+leaves neither and passes unchecked; that case was never built.
 
 Only `*.g.cs` counts as codegen. A mod may keep its own `Generated/` files
 (`DevFlags.generated.cs`), which ship beside the codegen and are not it. A mod
@@ -27,7 +40,7 @@ that mod. An assembly that exists but cannot be read does fail it -- the check
 cannot vouch for a build it could not look at.
 
 The same rule is implemented in `DotsCodegen` in CLIPublishHelper.cs for the
-publish path; test_check_dots_codegen.py pins the two to the same marker and
+publish path; test_check_dots_codegen.py pins the two to the same markers and
 file pattern.
 
 Usage:
@@ -38,7 +51,7 @@ Exit codes: 0 fine or not applicable, 1 codegen missing, 2 bad usage.
 import sys
 from pathlib import Path
 
-MARKER = b"DOTSCompilerGenerated"
+MARKERS = (b"DOTSCompilerGenerated", b"__AssignQueries")
 GENERATED_PATTERN = "*.g.cs"
 
 
@@ -56,7 +69,7 @@ def check(assembly: Path, content_dir: Path) -> tuple[int, str]:
     except OSError as exc:
         return 1, f"✗ codegen check failed: cannot read {assembly}: {exc}"
 
-    if MARKER not in data:
+    if not any(marker in data for marker in MARKERS):
         return 0, "  DOTS codegen: none needed"
 
     files = generated_files(content_dir)

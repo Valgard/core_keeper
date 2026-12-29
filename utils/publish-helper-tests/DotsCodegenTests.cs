@@ -61,10 +61,12 @@ public class DotsCodegenTests : IDisposable
         Assert.Contains("1 generated file", message);
     }
 
-    [Fact]
-    public void CodegenWithoutGeneratedFileFails()
+    [Theory]
+    [InlineData("DOTSCompilerGeneratedAttribute")]
+    [InlineData("__AssignQueries")] // all a system with a query but no job leaves behind
+    public void CodegenWithoutGeneratedFileFails(string marker)
     {
-        Assert.False(DotsCodegen.Check(Dll("DOTSCompilerGeneratedAttribute"), Build(), out var message, out _));
+        Assert.False(DotsCodegen.Check(Dll(marker), Build(), out var message, out _));
         Assert.Contains("replaced by codegen", message);
     }
 

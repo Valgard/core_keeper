@@ -1578,9 +1578,16 @@ not prevent it: it was set on the mod this was measured on (2026-10-06, Unity
 no `.g.cs`. Bumping a source file's timestamp before the build makes Unity
 recompile and the file returns. Two tells, both cheap: the build log names every
 file it collects as `Adding generated file …`, and the compiled assembly under
-`Library/ScriptAssemblies/` contains the string `DOTSCompilerGenerated`
-whenever the mod has such code. That assembly is the last compile's output, so
-it still carries the string after a build that did not recompile — the string
+`Library/ScriptAssemblies/` usually shows it. Search that assembly for two
+strings; one is enough. `__AssignQueries` is written into a system that uses an
+entity query. `DOTSCompilerGenerated` comes from Unity's jobs post-processor, so
+it marks jobs rather than generated systems: a strong hint, but a mod with only
+hand-written jobs would carry it without needing a `.g.cs`. A mod whose systems
+were two `SystemBase`s without a job, one with a `SystemAPI.Query` loop, had
+only `__AssignQueries` (2026-12-29). Finding neither proves nothing: by the
+generator's source, a system using only `SystemAPI.Time` leaves neither
+(**unverified** in a build). The assembly is the last compile's output, so it
+still carries the strings after a build that did not recompile — `__AssignQueries`
 together with a build that has no `.g.cs` is the failure. This repository's guard for
 both build paths is described in [the build environment](../build-environment.md#a-mod-with-dots-systems-must-recompile-on-every-build).
 

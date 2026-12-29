@@ -1716,11 +1716,11 @@ namespace CoreKeeperModUtils
     // one Unity session, where the shell check that guards build.sh never runs.
     internal static class DotsCodegen
     {
-        // Pinned against check_dots_codegen.py's MARKER and GENERATED_PATTERN by
+        // Pinned against check_dots_codegen.py's MARKERS and GENERATED_PATTERN by
         // utils/tests/test_check_dots_codegen.py.
-        private const string MarkerText = "DOTSCompilerGenerated";
+        // Either name counts as generated code; that script says why, and where each falls short.
+        private static readonly string[] MarkerTexts = { "DOTSCompilerGenerated", "__AssignQueries" };
         private const string GeneratedPattern = "*.g.cs";
-        private static readonly byte[] Marker = System.Text.Encoding.ASCII.GetBytes(MarkerText);
 
         // False when the build must not ship: the compiled assembly carries
         // generated code and the build has no Scripts/Generated/*.g.cs, or the
@@ -1745,7 +1745,7 @@ namespace CoreKeeperModUtils
                 message = $"codegen check failed: cannot read {assemblyPath}: {e.Message}. Nothing was uploaded.";
                 return false;
             }
-            if (data.AsSpan().IndexOf(Marker) < 0)
+            if (!Array.Exists(MarkerTexts, text => data.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(text)) >= 0))
             {
                 message = "DOTS codegen: none needed";
                 return true;

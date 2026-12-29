@@ -101,25 +101,27 @@ does both too, because it builds through the publish path:
   `.cs` under the mod's `unity/<Mod>/`, which makes Unity recompile the mod and
   run its generators. It costs a recompile per build, which is seconds.
 - **After the build**, the result is checked: when the compiled
-  `Library/ScriptAssemblies/<Mod>.dll` contains `DOTSCompilerGenerated` and the
-  built mod has no `Scripts/Generated/*.g.cs`, the run stops. `build.sh` does it
-  through `utils/check_dots_codegen.py` and exits **4**; a publish does it
-  inside `CLIPublishHelper`, between the build and the first mod.io call,
-  because `upload.sh` builds in its own Unity session and never goes through
-  `build.sh`. `upload.sh --steam-only` makes that same publish build and is
-  checked inside it; it no longer ships the last local build, which nothing had
-  checked and which could be one `build.sh` had just rejected. Its override,
-  `CK_STEAM_CONTENT` pointing at a downloaded mod.io modfile, has no build and
-  so no check — the compiled assembly belongs to the checkout, not to that
-  folder — and the run says so. A mod's own `Generated/DevFlags.generated.cs`
-  does not count — only `*.g.cs` is codegen. A compiled assembly that cannot be
-  found (not named after `MOD_NAME`) skips the check with a warning; one that
-  cannot be read fails it.
+  `Library/ScriptAssemblies/<Mod>.dll` contains `DOTSCompilerGenerated`
+  or `__AssignQueries` and the built mod has no `Scripts/Generated/*.g.cs`, the run stops.
+  `build.sh` does it through `utils/check_dots_codegen.py` and exits **4**; a
+  publish does it inside `CLIPublishHelper`, between the build and the first
+  mod.io call, because `upload.sh` builds in its own Unity session and never
+  goes through `build.sh`. `upload.sh --steam-only` makes that same publish
+  build and is checked inside it; it no longer ships the last local build, which
+  nothing had checked and which could be one `build.sh` had just rejected. Its
+  override, `CK_STEAM_CONTENT` pointing at a downloaded mod.io modfile, has no
+  build and so no check — the compiled assembly belongs to the checkout, not to
+  that folder — and the run says so. A mod's own
+  `Generated/DevFlags.generated.cs` does not count — only `*.g.cs` is codegen. A
+  compiled assembly that cannot be found (not named after `MOD_NAME`) skips the
+  check with a warning; one that cannot be read fails it.
 
 The touch is the remedy and the check the net under it: both failure runs it was
 tested with (a build and a publish dry run, each with the touch disabled) were
 stopped, and the same runs with it passed. The check catches the failure it was
-built for, not every way a build can go stale: it trusts the last compile's
+built for, not every way a build can go stale: the two names are signs of
+generated code rather than proof, with the gaps on either side listed in
+`utils/check_dots_codegen.py`, and it trusts the last compile's
 assembly, so a mod whose sources gained their first DOTS system without Unity
 recompiling would pass — which cannot happen through an edit, because the edit
 itself triggers the recompile. When the check fires, touch a source file by hand

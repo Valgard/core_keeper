@@ -38,6 +38,7 @@ def _script_assemblies() -> Path | None:
 
 
 MARKER_DLL = b"MZ\x90\x00...DOTSCompilerGeneratedAttribute\x00Unity.Entities\x00..."
+SYSTEM_DLL = b"MZ\x90\x00...__AssignQueries\x00OnCreateForCompiler\x00Unity.Entities\x00..."
 PLAIN_DLL = b"MZ\x90\x00...HarmonyPatch\x00PugMod\x00..."
 
 
@@ -93,6 +94,14 @@ def test_codegen_without_generated_file_fails(tmp_path):
     assert "replaced by codegen" in message
 
 
+def test_system_without_the_attribute_fails_too(tmp_path):
+    """A system with a query but no job has only __AssignQueries, and needs its .g.cs as much."""
+    code, message = cdc.check(write_dll(tmp_path, SYSTEM_DLL), content_dir(tmp_path))
+
+    assert code == 1
+    assert "replaced by codegen" in message
+
+
 def test_devflags_file_is_not_codegen(tmp_path):
     """A mod's own Generated/ file must not stand in for missing codegen."""
     dll = write_dll(tmp_path, MARKER_DLL)
@@ -129,26 +138,32 @@ def test_unreadable_assembly_fails(tmp_path):
 
 
 def test_publish_helper_uses_the_same_rule():
-    """The C# copy in CLIPublishHelper.cs must look for the same marker and files.
+    """The C# copy in CLIPublishHelper.cs must look for the same markers and files.
 
     The rule exists twice -- build.sh runs this script, a publish runs the C# --
     and each suite would stay green if only one of them changed.
     """
     source = (UTILS / "CLIPublishHelper.cs").read_text()
 
-    marker = re.search(r'MarkerText = "([^"]+)"', source)
+    markers = re.search(r"MarkerTexts = \{([^}]+)\}", source)
     pattern = re.search(r'GeneratedPattern = "([^"]+)"', source)
-    assert marker and marker.group(1).encode() == cdc.MARKER
+    assert markers
+    assert tuple(m.encode() for m in re.findall(r'"([^"]+)"', markers.group(1))) == cdc.MARKERS
     assert pattern and pattern.group(1) == cdc.GENERATED_PATTERN
 
 
 @pytest.mark.parametrize(
-    ("mod", "has_codegen"), [("MapMarkersEnhanced", True), ("DisableDurability", False)]
+    ("mod", "marker"),
+    [
+        ("MapMarkersEnhanced", b"DOTSCompilerGenerated"),
+        ("MapMarkersEnhanced", b"__AssignQueries"),
+        ("DisableDurability", None),
+    ],
 )
-def test_marker_matches_a_real_unity_assembly(mod, has_codegen):
-    """The marker must still be what Unity's Entities compiler actually emits.
+def test_marker_matches_a_real_unity_assembly(mod, marker):
+    """The markers must still be what Unity's Entities compiler actually emits.
 
-    Every other test feeds made-up bytes, so a renamed attribute in an Entities
+    Every other test feeds made-up bytes, so a renamed marker in an Entities
     update would leave them green while the guard waved every mod through.
     MapMarkersEnhanced has a DOTS system and DisableDurability none; skipped in a
     checkout without a built SDK clone beside it.
@@ -158,4 +173,8 @@ def test_marker_matches_a_real_unity_assembly(mod, has_codegen):
     if not dll.exists():
         pytest.skip(f"no compiled {dll.name} in this checkout")
 
-    assert (cdc.MARKER in dll.read_bytes()) is has_codegen
+    data = dll.read_bytes()
+    if marker is None:
+        assert not any(m in data for m in cdc.MARKERS)
+    else:
+        assert marker in data
