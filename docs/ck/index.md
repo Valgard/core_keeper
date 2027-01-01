@@ -139,7 +139,7 @@ symptom, not the topic.
 | Masked content vanishes entirely once you add a second mask | [UI framework](ui-framework.md) — masks combine as OR, and a range whose lower bound sits on the target drops it out of both |
 | A second mask widens the clip instead of narrowing it | [UI framework](ui-framework.md) — same cause, seen from the other side |
 | Your HUD lands on top of another mod's | [Prefabs and rendering](prefabs-and-rendering.md) — sharing a corner, measured rather than referenced |
-| Text vanishes in every menu after a mod's screen was opened a few times | [UI framework](ui-framework.md#destroying-a-text-that-still-holds-glyphs-drains-the-shared-pool) — destroyed texts drain the shared glyph pool |
+| Text vanishes in every menu after a mod's screen was opened, or a world entered, a few times | [UI framework](ui-framework.md#destroying-a-text-that-still-holds-glyphs-drains-the-shared-pool) — destroyed texts drain the shared glyph and line pools |
 | Typing inserts at the wrong position in a text field | [UI framework](ui-framework.md#glyph-positions-are-not-string-positions) — glyph positions are not string positions |
 | A held key repeats for the game and fires once for your patch | [UI framework](ui-framework.md#the-typing-path-repeats-keys-on-a-timer-of-its-own) — the typing path has a repeat timer of its own |
 | A double-click in your menu also changes a setting on the page it opened, or the row under a resting pointer is selected instead of yours | [UI framework](ui-framework.md#how-uimouse-picks-and-selects-an-element) — no input cooldown stops a click, and a rebuild hands the selection to the pointer |

@@ -1568,8 +1568,16 @@ while the pool goes on counting them as in use. Once the ceiling is reached,
 and from then on text is missing in **every** menu and HUD in the game — not in
 the screen that caused it — until a restart.
 
-Only two paths give glyphs back. `PugText.OnDestroy` is not one of them; it
-releases a material and nothing else (`Pug.Other:PugText:OnDestroy:1`).
+**The line containers are the smaller pool.** They come from one of their own
+with a ceiling of 2,048 (`Pug.Other:TextManager:Init2:22`). A pooled text with
+anything to draw takes one per line, however short the line is, and a text that
+gets none draws nothing (`Pug.Other:PugFont:Render:62`). So a leak of many short
+texts runs out of containers while thousands of glyphs are still free, and a
+glyph count alone does not show how close the end is.
+
+Only two paths give glyphs and containers back. `PugText.OnDestroy` is not one
+of them; it releases a material and nothing else
+(`Pug.Other:PugText:OnDestroy:1`).
 
 - **`OnDisable`, when `freeResourcesOnDisable` is set**
   (`Pug.Other:PugText:OnDisable:8`). It does not free on the spot: it queues the
@@ -1607,12 +1615,30 @@ objects because max capacity (10240) exceeded!`
 (`Pug.Other:PoolSystem:CheckAdditionalAllocationSize:6`). Those two lines are
 the diagnosis; the visible symptom points at whichever screen happens to render
 next. The rate scales with how much text the screen draws, which is why the same
-leak takes a handful of opens with many entries and dozens with few. The line
-containers leak the same way, from a pool of their own with a ceiling of 2,048
-(`Pug.Other:TextManager:Init2:22`), and log `Container was destroyed while
-waiting to be freed.`
+leak takes a handful of opens with many entries and dozens with few. Containers
+lost this way log `Container was destroyed while waiting to be freed.`, and
+their empty pool reports itself as `Pool<TextLine>`.
 
-Either cure closes it, and both were measured flat over 36 and more opens:
+**A text with `freeResourcesOnDisable` off leaks without that warning.** It
+queues nothing when it is switched off or destroyed, so there is nothing for
+`TextManager` to find missing, and the log stays silent until a pool is empty
+and every further attempt writes its `Couldn't allocate`. From the code, a text
+rendered under an inactive parent is as silent with the flag on, because it is
+never enabled and so gets no `OnDisable`. A missing `was destroyed while
+waiting` therefore rules nothing out.
+
+Measured on 2027-01-01 on CK 1.3.1.3: Item Browser 1.9 builds its whole screen
+each time the local player spawns and destroys it when the player despawns
+(`ItemBrowserAPI.cs:ItemBrowserAPI:UninitBrowserUI`), and every `PugText` in its
+bundle has the flag off. Leaving a world cost 324 containers and 1,024 glyphs,
+the same three times in one launch, all of them under its screen. In an earlier
+launch with the same mods the container pool ran dry when a world was entered
+for the sixth time, and text was then missing in every menu. A language change
+inside a world rebuilds the screen the same way.
+
+In the detach trap above, with the flag on, either cure closes it, and both were
+measured flat over 36 and more opens. For texts with the flag off only the
+second does, because switching such a text off returns nothing:
 
 - `old.SetActive(false)` before the detach, so the row never becomes active
   again and has nothing to re-render.
@@ -1620,8 +1646,8 @@ Either cure closes it, and both were measured flat over 36 and more opens:
   (`GetComponentsInChildren<PugText>(includeInactive: true)`), which frees the
   glyphs and deactivates each text as a side effect.
 
-**Neither helps a text that was switched off earlier in the same frame.** Its
-glyphs already sit in `Manager.text.glyphsAwaitingFree`
+**Neither helps a text with the flag on that was switched off earlier in the
+same frame.** Its glyphs already sit in `Manager.text.glyphsAwaitingFree`
 (`Pug.Other:PugText:OnDisable:10`), where `Clear()` does not see them, and they
 die with the row. Mod Settings Menu lost 4,845 of the 10,240 in one pass that
 way on 1.3.1.3, by building its screen twice in one frame. Call `Clear()` while
@@ -1630,9 +1656,19 @@ Where that is too late, free what is in that public queue and in
 `containersAwaitingFree` yourself, and then `Clear()` the texts that are still
 on.
 
-To measure a suspected leak, log `Manager.text.glyphPool.InUseCount` at the
-start of each open. Not at close — the glyphs are only queued then, so every
-close would read as a leak.
+To measure a suspected leak, log `Manager.text.glyphPool.InUseCount` and
+`Manager.text.containerPool.InUseCount` at the same point of each round: at the
+start of each open for a screen, some seconds after each departure for something
+built per world. Not at close — the glyphs are only queued then, so every close
+would read as a leak.
+
+To find out **whose** leak it is, store for each container
+(`PugText.pooledTransforms`) the hierarchy path of the text holding it, as a
+string, and look again later which containers have been destroyed. The text
+itself is gone by then, so its path cannot be read afterwards. A pool takes its
+objects back and hands them out again, so a destroyed one is a loss, and the
+stored path says where it hung. That named the mod in one launch, without
+switching off one mod after another.
 
 ### Text input: `TextInputField`
 
