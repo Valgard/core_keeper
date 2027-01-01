@@ -388,6 +388,45 @@ next to `CoreKeeper.exe`. SIGTERM is absorbed by the deadlock; recovery needs
 SIGKILL on all of `CoreKeeper.exe`, `UnityCrashHandler64.exe` and
 `crashpad_handler.exe`.
 
+### Quitting hangs after the second `Got quit request`
+
+The log gets one line further than in the deadlock above: the second `Got quit
+request` is there, so mod.io has let go, and it is the last line. `Running quit
+handlers` never follows, and the process stays until it is killed. No world has
+to have been opened.
+
+**Check whether the host of the game's crash reporter resolves to `0.0.0.0`.**
+The game ships Sentry, which reports to `o1372249.ingest.sentry.io`, and some
+DNS filters answer that way for a host they block:
+
+```bash
+dig +short o1372249.ingest.sentry.io   # 0.0.0.0: this is the hang
+```
+
+Seen on CK 1.3.1.3 on 2027-01-01, on a CrossOver host with mods loaded: four
+quits hung on one network, and its DNS answered `0.0.0.0` the two times it was
+asked, after the third and during the fourth. Between those two the same
+installation ran on a network that resolves the host, without restarting Steam,
+and quit cleanly. Not tried in the game: no mods, a native Windows host, a
+dedicated server.
+
+**The wait has no end because of two defects that meet.** Sentry's quit handler
+runs before the game's, which is why `Running quit handlers` is missing, and it
+flushes what is still unsent with a limit of three seconds. After a failed send
+Sentry first probes whether the host is back, with a `TcpClient.ConnectAsync`
+that is not given that limit. And in Mono's class library that call never
+completes for a name that resolves to `0.0.0.0`: the error is flagged as
+synchronous, and a result flagged so does not call back. Reproduced outside the
+game under Unity's Mono, where the same call to a name that does not exist fails
+at once. So it is the answer `0.0.0.0` that hangs, not every unreachable host.
+
+The way out is a DNS that resolves the host. From the same code, a filter that
+answers with "no such name" should do as well; that was not tried in the game.
+Unsent `.envelope` files below `…/LocalLow/Pugstorm/Core Keeper/Sentry/` only
+show that a send failed, not that this is the hang. The game has a constant for
+a `-disableSentry` argument (`Pug.Other:CommandLineArgs:kDisableSentry`), but
+nothing in the decompile reads it.
+
 ## The game window simply closes at the loading screen
 
 A hard, native crash before the main menu — the window disappears, with no
